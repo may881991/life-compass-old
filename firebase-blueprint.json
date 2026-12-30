@@ -1,0 +1,36 @@
+{
+  "entities": {
+    "UserWorkspaceDocument": {
+      "title": "UserWorkspaceDocument",
+      "description": "Private planning workspace document owned exclusively by a single authenticated Firebase user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the workspace owner."
+        },
+        "workspace": {
+          "type": "object",
+          "description": "Structured Life Compass workspace containing profile, birthProfile, vision, goals, projects, tasks, mindMap, habits, habitLogs, journalEntries, and aiConversations."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest workspace sync."
+        }
+      },
+      "required": ["userId", "workspace"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserWorkspaceDocument"
+      },
+      "description": "Owner-isolated private Life Compass workspace document keyed by Firebase Auth UID."
+    }
+  }
+}

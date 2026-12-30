@@ -1,0 +1,6 @@
+{
+  "name": "LIFE COMPASS",
+  "description": "Discover Your Path. Design Your Life. An all-in-one personal life planning platform combining goal setting, daily action planning, habit tracking, journaling, personal astrology reflection, interactive mind mapping, and AI life coaching.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

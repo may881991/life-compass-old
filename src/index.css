@@ -1,0 +1,144 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@import "@xyflow/react/dist/style.css";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: "Fraunces", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* The Way to Live — Editorial Organic Brand Tokens */
+  --color-linen: #F5F1E9;
+  --color-alabaster: #FCFBF8;
+  --color-sand: #E6DFD1;
+  --color-espresso: #151412;
+  --color-walnut: #1F1D19;
+  --color-pine: #213026;
+  --color-pine-deep: #18231C;
+  --color-ink: #1F241E;
+  --color-ochre: #B87B3E;
+  --color-brass: #D59E5E;
+  --color-sage-earth: #6D826E;
+  --color-sage-mist: #95AD95;
+  --color-clay: #A96B59;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-sans);
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    font-size: 0.75rem;
+    line-height: 1.4;
+    font-weight: 400;
+    color: rgba(31, 36, 30, 0.42);
+  }
+
+  .dark input::placeholder,
+  .dark textarea::placeholder {
+    color: rgba(242, 237, 228, 0.38);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Tactile warm editorial paper accent for hero & sanctuary cards */
+.way-surface-glow {
+  background-image: radial-gradient(
+    ellipse 80% 60% at 100% 0%,
+    rgba(213, 158, 94, 0.14),
+    transparent 65%
+  );
+}
+
+.way-linen-wash {
+  background-image: radial-gradient(
+    circle at 90% 10%,
+    rgba(184, 123, 62, 0.07),
+    transparent 45%
+  ),
+  radial-gradient(
+    circle at 5% 85%,
+    rgba(109, 130, 110, 0.08),
+    transparent 45%
+  );
+}
+
+.dark .way-linen-wash {
+  background-image: radial-gradient(
+    circle at 90% 10%,
+    rgba(213, 158, 94, 0.06),
+    transparent 45%
+  ),
+  radial-gradient(
+    circle at 5% 85%,
+    rgba(149, 173, 149, 0.05),
+    transparent 45%
+  );
+}
+
+/* Refined organic scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(31, 36, 30, 0.16);
+  border-radius: 3px;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(213, 158, 94, 0.24);
+}
+
+/* React Flow editorial overrides */
+.react-flow__node {
+  font-family: var(--font-sans);
+}
+
+.react-flow__controls {
+  box-shadow: none !important;
+  border: 1px solid rgba(31, 36, 30, 0.12) !important;
+  border-radius: 10px !important;
+  overflow: hidden;
+}
+
+.dark .react-flow__controls {
+  border-color: rgba(242, 237, 228, 0.14) !important;
+}
+
+.dark .react-flow__controls-button {
+  background: #213026 !important;
+  color: #F2EDE4 !important;
+  border-bottom-color: rgba(242, 237, 228, 0.1) !important;
+}
+
+.dark .react-flow__controls-button svg {
+  fill: #F2EDE4 !important;
+}
