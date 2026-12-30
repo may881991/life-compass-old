@@ -1,24 +1,27 @@
+const crypto = require('crypto');
 const { Firestore } = require('@google-cloud/firestore');
 
 // Initializes Firestore for the Life Compass project ("life-compass-6b66a").
-// Replace DEMO_USER_ID with a real Firebase Auth UID from Authentication -> Users
-// if you want this seed data to appear immediately when signing into the app.
+// USER_ID is a standard UUID/GUID; set LIFE_COMPASS_AUTH_UID to a real Firebase Auth UID
+// from Authentication -> Users so this seed data loads when signing into the app.
 const db = new Firestore({
   projectId: process.env.GOOGLE_CLOUD_PROJECT || 'life-compass-6b66a',
 });
 
-const USER_ID = process.env.LIFE_COMPASS_UID || 'demo_user_uid';
+const USER_ID = process.env.LIFE_COMPASS_USER_UUID || crypto.randomUUID();
+const AUTH_UID = process.env.LIFE_COMPASS_AUTH_UID || 'demo_firebase_auth_uid';
 const NOW_ISO = new Date().toISOString();
 const TODAY_ISO = NOW_ISO.slice(0, 10);
 
 async function initializeDatabase() {
-  console.log(`Initializing Life Compass Firestore collections for user: ${USER_ID}...`);
+  console.log(`Initializing Life Compass Firestore collections for userId (UUID): ${USER_ID}...`);
 
   const userRef = db.collection('users').doc(USER_ID);
 
-  // 1. Root User Document: users/{userId}
+  // 1. Root User Document: users/{userId} (UUID/GUID)
   await userRef.set({
     userId: USER_ID,
+    authUid: AUTH_UID,
     email: process.env.LIFE_COMPASS_EMAIL || 'alex@example.com',
     createdAt: NOW_ISO,
     schemaVersion: 2,

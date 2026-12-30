@@ -1170,6 +1170,7 @@ export const GoalsProjectsModule: React.FC<GoalsProjectsModuleProps> = ({
               style={{backgroundColor: activeSurface.bg}}
             >
               <ReactFlow
+                className={mapSurface === 'slate' ? 'dark' : 'light'}
                 nodes={nodes}
                 edges={edges}
                 onNodesChange={onNodesChange}
@@ -1179,11 +1180,15 @@ export const GoalsProjectsModule: React.FC<GoalsProjectsModuleProps> = ({
                 onNodeClick={(_e, node) => setSelectedNodeId(node.id)}
                 fitView
                 proOptions={{hideAttribution: true}}
+                style={{
+                  backgroundColor: activeSurface.bg,
+                  colorScheme: mapSurface === 'slate' ? 'dark' : 'light',
+                }}
               >
-                <Background gap={22} size={1.4} color={activeSurface.dotColor} />
+                <Background gap={22} size={1.45} bgColor={activeSurface.bg} color={activeSurface.dotColor} />
                 <Controls />
                 <MiniMap
-                  nodeColor="#B4691E"
+                  nodeColor="#2563EB"
                   maskColor={activeSurface.maskColor}
                   style={{borderRadius: 8}}
                 />

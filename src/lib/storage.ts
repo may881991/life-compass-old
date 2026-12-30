@@ -10,7 +10,63 @@ import {formatISODate} from './astrology';
 const ACCOUNTS_KEY = 'life_compass_accounts_v1';
 const SESSION_KEY = 'life_compass_session_v1';
 const WORKSPACE_PREFIX = 'life_compass_ws_v1_';
+const AUTH_UID_MAP_PREFIX = 'life_compass_auth_uuid_v1_';
 const BIRTHDAY_SYNC_KEY = 'life_compass_bday_19910808_v1_';
+
+export const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isValidUuid(value: string | undefined | null): boolean {
+  return typeof value === 'string' && UUID_REGEX.test(value.trim());
+}
+
+export function generateUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  // RFC 4122 v4 fallback using crypto.getRandomValues when available
+  const bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 16; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export function getMappedUserUuid(authUid: string): string | null {
+  try {
+    const val = localStorage.getItem(`${AUTH_UID_MAP_PREFIX}${authUid}`);
+    return val && isValidUuid(val) ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setMappedUserUuid(authUid: string, userUuid: string): void {
+  try {
+    if (authUid && isValidUuid(userUuid)) {
+      localStorage.setItem(`${AUTH_UID_MAP_PREFIX}${authUid}`, userUuid);
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearMappedUserUuid(authUid: string): void {
+  try {
+    if (authUid) {
+      localStorage.removeItem(`${AUTH_UID_MAP_PREFIX}${authUid}`);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
   {id: 'oneStep', label: 'One Important Step', visible: true},
@@ -149,10 +205,15 @@ function addDaysISO(daysOffset: number): string {
   return formatISODate(d);
 }
 
-export function createBlankWorkspace(userId: string, displayName: string): UserWorkspace {
+export function createBlankWorkspace(
+  userId: string,
+  displayName: string,
+  authUid?: string
+): UserWorkspace {
   const detectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
   return {
     userId,
+    authUid,
     profile: {
       displayName: displayName || 'Explorer',
       photoUrl: '',

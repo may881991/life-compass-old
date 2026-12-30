@@ -7,9 +7,16 @@
       "properties": {
         "userId": {
           "type": "string",
+          "format": "uuid",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        },
+        "authUid": {
+          "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
+          "description": "Firebase Authentication UID linked to this UUID user record."
         },
         "email": {
           "type": "string",
@@ -51,7 +58,7 @@
           "format": "date-time"
         }
       },
-      "required": ["userId", "profile", "birthProfile", "vision"]
+      "required": ["userId", "authUid", "profile", "birthProfile", "vision"]
     },
     "Goal": {
       "title": "Goal",

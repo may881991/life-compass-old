@@ -116,6 +116,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           ...prev,
           ...parsed,
           userId: prev.userId,
+          authUid: prev.authUid,
         }));
         setSavedNotice('Workspace backup restored successfully.');
         setTimeout(() => setSavedNotice(''), 3000);
@@ -166,6 +167,9 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
           )}
           <div className="space-y-1">
             <p className="text-sm font-medium">{account.email}</p>
+            <p className="text-[11px] font-mono text-[#1F241E]/55 dark:text-[#F2EDE4]/55 select-all">
+              ID: {workspace.userId}
+            </p>
             <div className="flex items-center gap-3 text-xs">
               <label className="text-[#B87B3E] dark:text-[#D59E5E] font-medium hover:underline cursor-pointer">
                 Upload Profile Photo

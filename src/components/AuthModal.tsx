@@ -54,7 +54,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setGoogleSubmitting(true);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
-      await onFirebaseAuthenticated(cred.user, cred.user.displayName || undefined);
+      await cred.user.getIdToken().catch(() => undefined);
+      const googleName =
+        cred.user.displayName ||
+        cred.user.providerData?.find((p) => p?.displayName)?.displayName ||
+        undefined;
+      await onFirebaseAuthenticated(cred.user, googleName);
     } catch (err) {
       setError(formatFirebaseAuthError(err));
     } finally {

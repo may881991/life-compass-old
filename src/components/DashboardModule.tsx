@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle2,
   Circle,
+  Flame,
   Plus,
   Sparkles,
 } from 'lucide-react';
@@ -18,9 +19,47 @@ interface DashboardModuleProps {
   onNavigate: (section: NavSection) => void;
 }
 
+const SLOT_COLORS = ['#2563EB', '#059669', '#D97706', '#E11D48', '#7C3AED', '#0891B2'];
+
+const ProgressRing: React.FC<{
+  value: number;
+  color: string;
+  size?: number;
+}> = ({value, color, size = 38}) => {
+  const strokeWidth = 3.5;
+  const r = (size - strokeWidth) / 2;
+  const c = 2 * Math.PI * r;
+  const pct = Math.max(0, Math.min(100, value));
+  const offset = c - (pct / 100) * c;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="shrink-0 -rotate-90">
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke="currentColor"
+        strokeOpacity="0.12"
+        strokeWidth={strokeWidth}
+      />
+      <circle
+        cx={size / 2}
+        cy={size / 2}
+        r={r}
+        fill="none"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeDasharray={c}
+        strokeDashoffset={offset}
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+};
+
 const MiniMoonDisc: React.FC<{phaseAngle: number; size?: number}> = ({
   phaseAngle,
-  size = 34,
+  size = 38,
 }) => {
   const r = size / 2 - 2;
   const cx = size / 2;
@@ -38,11 +77,21 @@ const MiniMoonDisc: React.FC<{phaseAngle: number; size?: number}> = ({
 
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-      <circle cx={cx} cy={cy} r={r} fill="#18231C" stroke="#D59E5E" strokeOpacity="0.45" strokeWidth="1" />
-      <path d={path} fill="#E6B87A" fillOpacity="0.9" />
+      <circle cx={cx} cy={cy} r={r} fill="#0F172A" stroke="#FBBF24" strokeOpacity="0.55" strokeWidth="1.2" />
+      <path d={path} fill="#FDE68A" fillOpacity="0.95" />
     </svg>
   );
 };
+
+function getLast7DaysISO(now: Date): string[] {
+  const days: string[] = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now);
+    d.setDate(d.getDate() - i);
+    days.push(formatISODate(d));
+  }
+  return days;
+}
 
 export const DashboardModule: React.FC<DashboardModuleProps> = ({
   workspace,
@@ -67,6 +116,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   }, [workspace.vision.dailyIntention]);
 
   const todayISO = formatISODate(now);
+  const last7Days = useMemo(() => getLast7DaysISO(now), [todayISO]);
   const hour = now.getHours();
   const greeting =
     hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -90,6 +140,10 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
 
   const runningProjects = workspace.projects.filter((p) => p.status === 'Active');
   const activeGoals = workspace.goals.filter((g) => g.status !== 'Completed');
+  const avgGoalProgress =
+    activeGoals.length > 0
+      ? Math.round(activeGoals.reduce((sum, g) => sum + g.progress, 0) / activeGoals.length)
+      : 0;
   const topThreeTasks = workspace.tasks.filter((t) => t.isTopPriority).slice(0, 3);
   const oneStepTask =
     workspace.tasks.find((t) => t.isOneStep && !t.completed) ||
@@ -99,6 +153,8 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
 
   const completedActionsCount = workspace.tasks.filter((t) => t.completed).length;
   const totalActionsCount = workspace.tasks.length;
+  const actionCompletionPct =
+    totalActionsCount > 0 ? Math.round((completedActionsCount / totalActionsCount) * 100) : 0;
   const weeklyHabitRate = calculateHabitWeeklyRate(workspace.habits, workspace.habitLogs);
 
   const toggleTask = (taskId: string) => {
@@ -208,17 +264,35 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   };
 
   return (
-    <div className="space-y-7">
-      {/* Compact Editorial Greeting & 2027 Real-World Pulse Header */}
-      <div className="pb-6 border-b border-[#1F241E]/12 dark:border-[#F2EDE4]/12 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-          <div>
-            <p className="font-mono text-xs text-[#B87B3E] dark:text-[#D59E5E] tabular-nums">
-              {dateFormatted} · {timeFormatted}
-            </p>
-            <h1 className="mt-1.5 font-sans text-3xl sm:text-[2.35rem] font-bold tracking-tight leading-tight text-[#1F241E] dark:text-[#F2EDE4]">
+    <div className="space-y-6">
+      {/* Luminous Architectural Command Header & 4-Column Pulse Strip */}
+      <section className="rounded-2xl bg-white dark:bg-[#121826] border border-slate-200/90 dark:border-white/10 overflow-hidden compass-card compass-hero-gradient">
+        <div className="px-6 py-6 sm:px-7 sm:py-6 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-xs text-[#2563EB] dark:text-[#60A5FA] tabular-nums">
+              <span>{dateFormatted}</span>
+              <span aria-hidden="true">·</span>
+              <span>{timeFormatted}</span>
+              {natal && workspace.profile.privacy.showAstrologyOnDashboard && (
+                <>
+                  <span aria-hidden="true" className="text-slate-300 dark:text-slate-600">
+                    /
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('astrology')}
+                    className="text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                  >
+                    {natal.sun.sign.symbol} {natal.sun.sign.name} Sun · {natal.moon.sign.symbol}{' '}
+                    {natal.moon.sign.name} Moon
+                  </button>
+                </>
+              )}
+            </div>
+
+            <h1 className="mt-2 font-sans text-3xl sm:text-[2.35rem] font-extrabold tracking-tight leading-tight text-slate-950 dark:text-white">
               {greeting},{' '}
-              <span className="text-[#213026] dark:text-[#E6B87A]">
+              <span className="bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] to-[#0284C7] dark:from-[#FBBF24] dark:via-[#F59E0B] dark:to-[#60A5FA] bg-clip-text text-transparent">
                 {workspace.profile.displayName}.
               </span>
             </h1>
@@ -231,20 +305,20 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                     value={intentionDraft}
                     onChange={(e) => setIntentionDraft(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && handleSaveIntention()}
-                    className="flex-1 min-w-[240px] px-3 py-1.5 text-sm rounded-lg bg-[#FCFBF8] dark:bg-[#1F1D19] border border-[#1F241E]/20 dark:border-[#F2EDE4]/20 focus:outline-none focus:border-[#B87B3E]"
+                    className="flex-1 min-w-[240px] px-3 py-1.5 text-sm rounded-lg bg-white dark:bg-[#0B0F17] border border-slate-300 dark:border-white/20 focus:outline-none focus:border-[#2563EB]"
                     autoFocus
                   />
                   <button
                     type="button"
                     onClick={handleSaveIntention}
-                    className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#213026] text-[#F2EDE4] dark:bg-[#D59E5E] dark:text-[#18231C] cursor-pointer"
+                    className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#2563EB] text-white cursor-pointer"
                   >
                     Save
                   </button>
                   <button
                     type="button"
                     onClick={() => setEditingIntention(false)}
-                    className="px-2.5 py-1.5 text-xs text-[#1F241E]/65 dark:text-[#F2EDE4]/65 cursor-pointer"
+                    className="px-2.5 py-1.5 text-xs text-slate-500 dark:text-slate-400 cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -256,10 +330,10 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                   className="text-left group cursor-pointer"
                   title="Click to edit your daily intention"
                 >
-                  <span className="text-xs font-medium text-[#1F241E]/52 dark:text-[#F2EDE4]/52 mr-2">
+                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mr-2">
                     Today’s Intention:
                   </span>
-                  <span className="text-base italic font-serif text-[#213026] dark:text-[#E6B87A] group-hover:underline">
+                  <span className="text-[16px] italic font-serif text-slate-800 dark:text-amber-200 group-hover:text-[#2563EB] dark:group-hover:text-amber-300 transition-colors">
                     “{workspace.vision.dailyIntention}”
                   </span>
                 </button>
@@ -267,11 +341,11 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
               onClick={() => onNavigate('goals')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg border border-[#1F241E]/16 dark:border-[#F2EDE4]/16 bg-[#FCFBF8] dark:bg-[#1F1D19] hover:border-[#B87B3E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-xl border border-slate-200 dark:border-white/14 bg-white dark:bg-white/[0.04] text-slate-800 dark:text-slate-100 hover:border-[#2563EB] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               Projects &amp; Goals
               <ArrowUpRight className="w-3.5 h-3.5" />
@@ -279,52 +353,89 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('coach')}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-[#213026] text-[#F2EDE4] dark:bg-[#D59E5E] dark:text-[#18231C] hover:opacity-92 transition-opacity whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl bg-gradient-to-r from-[#0F172A] to-[#1E3A8A] text-white dark:from-[#2563EB] dark:to-[#0284C7] hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 shadow-sm cursor-pointer"
             >
-              <Sparkles className="w-3.5 h-3.5" />
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
               Ask AI Coach
             </button>
           </div>
         </div>
 
-        {/* Clean Unboxed Real-World Pulse Metrics */}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[#1F241E]/65 dark:text-[#F2EDE4]/65 font-mono tabular-nums">
-          <span>
-            Running Projects:{' '}
-            <strong className="text-[#1F241E] dark:text-[#F2EDE4]">{runningProjects.length}</strong>
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            2027 Goals:{' '}
-            <strong className="text-[#1F241E] dark:text-[#F2EDE4]">{activeGoals.length}</strong>
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            Actions Completed:{' '}
-            <strong className="text-[#1F241E] dark:text-[#F2EDE4]">
-              {completedActionsCount}/{totalActionsCount}
-            </strong>
-          </span>
-          <span aria-hidden="true">·</span>
-          <span>
-            7-Day Rituals:{' '}
-            <strong className="text-[#1F241E] dark:text-[#F2EDE4]">{weeklyHabitRate}%</strong>
-          </span>
-          {natal && workspace.profile.privacy.showAstrologyOnDashboard && (
-            <>
-              <span aria-hidden="true">·</span>
-              <button
-                type="button"
-                onClick={() => onNavigate('astrology')}
-                className="text-[#B87B3E] dark:text-[#D59E5E] hover:underline cursor-pointer"
-              >
-                {natal.sun.sign.symbol} {natal.sun.sign.name} Sun · {natal.moon.sign.symbol}{' '}
-                {natal.moon.sign.name} Moon
-              </button>
-            </>
-          )}
+        {/* 4-Column Flat Hairline-Divided Pulse Bar */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-slate-200/80 dark:border-white/10 divide-y lg:divide-y-0 divide-x divide-slate-200/80 dark:divide-white/10 bg-slate-50/55 dark:bg-white/[0.02]">
+          {/* Metric 1: Running Projects (6-slot visual meter) */}
+          <div className="px-6 py-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Running Projects
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold text-slate-950 dark:text-white tabular-nums">
+                {runningProjects.length}
+                <span className="text-xs font-medium text-slate-400"> / 6 slots</span>
+              </p>
+              <div className="mt-2 flex items-center gap-1">
+                {SLOT_COLORS.map((color, idx) => (
+                  <span
+                    key={color}
+                    className="h-1.5 w-4 rounded-full transition-opacity"
+                    style={{
+                      backgroundColor: idx < runningProjects.length ? color : 'rgba(148,163,184,0.28)',
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Metric 2: 2027 Goals */}
+          <div className="px-6 py-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                2027 Goals
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold text-slate-950 dark:text-white tabular-nums">
+                {activeGoals.length}
+                <span className="text-xs font-medium text-amber-600 dark:text-amber-400 ml-1.5">
+                  {avgGoalProgress}% avg
+                </span>
+              </p>
+            </div>
+            <ProgressRing value={avgGoalProgress} color="#F59E0B" />
+          </div>
+
+          {/* Metric 3: Actions Completed */}
+          <div className="px-6 py-4 flex items-center justify-between gap-3">
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                Actions Completed
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold text-slate-950 dark:text-white tabular-nums">
+                {completedActionsCount}
+                <span className="text-xs font-medium text-slate-400">/{totalActionsCount}</span>
+              </p>
+              <div className="mt-2 h-1.5 w-full max-w-[130px] rounded-full bg-slate-200/80 dark:bg-white/10 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#2563EB] to-[#06B6D4] transition-all duration-300"
+                  style={{width: `${Math.max(actionCompletionPct, 4)}%`}}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Metric 4: 7-Day Rituals */}
+          <div className="px-6 py-4 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                7-Day Rituals
+              </p>
+              <p className="mt-1 font-mono text-xl font-bold text-slate-950 dark:text-white tabular-nums">
+                {weeklyHabitRate}%
+              </p>
+            </div>
+            <ProgressRing value={weeklyHabitRate} color="#10B981" />
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* Dominant Focal Anchor: Living Real-World 2027 Mind Map */}
       <WorldMindMapCanvas
@@ -333,44 +444,54 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         onNavigate={onNavigate}
       />
 
-      {/* Secondary Daily Execution Strip (3 Balanced Columns) */}
+      {/* Secondary Daily Execution Strip (3 Balanced Architectural Columns) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Column 1: One Important Step & Today's Top 3 Actions */}
-        <section className="lg:col-span-5 rounded-2xl bg-[#FCFBF8] dark:bg-[#1F1D19] border border-[#1F241E]/10 dark:border-[#F2EDE4]/10 p-6 flex flex-col justify-between space-y-5">
+        <section className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200/90 dark:border-white/10 p-6 flex flex-col justify-between space-y-5 compass-card">
           <div>
-            <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-[#1F241E]/10 dark:border-[#F2EDE4]/10">
+            <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-200/80 dark:border-white/10">
               <div>
-                <h2 className="font-sans text-lg font-bold tracking-tight">Today’s Focus Actions</h2>
-                <p className="text-xs text-[#1F241E]/55 dark:text-[#F2EDE4]/55 font-mono tabular-nums mt-0.5">
+                <h2 className="font-sans text-lg font-bold tracking-tight text-slate-950 dark:text-white">
+                  Today’s Focus Actions
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
                   {topThreeTasks.filter((t) => t.completed).length} of {topThreeTasks.length} completed
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate('planner')}
-                className="text-xs font-medium text-[#B87B3E] dark:text-[#D59E5E] hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
               >
                 Daily Planner
               </button>
             </div>
 
             {oneStepTask && (
-              <div className="mt-4 p-4 rounded-xl bg-[#213026] text-[#F2EDE4] border border-[#D59E5E]/25 flex items-start justify-between gap-3">
-                <div className="flex items-start gap-2.5 min-w-0">
+              <div
+                className="mt-4 p-4 rounded-xl bg-[#0F172A] text-white border border-[#3B82F6]/35 flex items-start justify-between gap-3"
+                style={{
+                  backgroundImage:
+                    'radial-gradient(ellipse 85% 95% at 100% 0%, rgba(245, 158, 11, 0.22), transparent 60%), radial-gradient(ellipse 75% 80% at 0% 100%, rgba(37, 99, 235, 0.28), transparent 65%)',
+                }}
+              >
+                <div className="flex items-start gap-3 min-w-0">
                   <button
                     type="button"
                     onClick={() => toggleTask(oneStepTask.id)}
-                    className="mt-0.5 text-[#E6B87A] shrink-0 cursor-pointer"
+                    className="mt-0.5 text-[#FBBF24] shrink-0 cursor-pointer"
                     aria-label="Toggle one important step"
                   >
                     {oneStepTask.completed ? (
-                      <CheckCircle2 className="w-4 h-4 text-[#95AD95]" />
+                      <CheckCircle2 className="w-4.5 h-4.5 text-emerald-400" />
                     ) : (
-                      <Circle className="w-4 h-4" />
+                      <Circle className="w-4.5 h-4.5" />
                     )}
                   </button>
                   <div className="min-w-0">
-                    <p className="text-[11px] font-mono text-[#E6B87A]">One Important Step</p>
+                    <p className="text-[11px] font-mono font-medium text-[#FBBF24]">
+                      One Important Step
+                    </p>
                     <p
                       className={`mt-0.5 text-sm font-semibold leading-snug ${
                         oneStepTask.completed ? 'line-through opacity-55' : ''
@@ -383,21 +504,21 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               </div>
             )}
 
-            <ul className="mt-3 divide-y divide-[#1F241E]/8 dark:divide-[#F2EDE4]/8">
+            <ul className="mt-3 divide-y divide-slate-100 dark:divide-white/10">
               {topThreeTasks
                 .filter((t) => t.id !== oneStepTask?.id)
                 .map((task) => {
                   const ctxLabel = getContextLabelForTask(task);
                   return (
-                    <li key={task.id} className="py-2.5 flex items-start gap-2.5">
+                    <li key={task.id} className="py-3 flex items-start gap-2.5">
                       <button
                         type="button"
                         onClick={() => toggleTask(task.id)}
-                        className="mt-0.5 text-[#213026] dark:text-[#D59E5E] cursor-pointer"
+                        className="mt-0.5 text-[#2563EB] dark:text-[#60A5FA] cursor-pointer"
                         aria-label={`Toggle ${task.title}`}
                       >
                         {task.completed ? (
-                          <CheckCircle2 className="w-4 h-4 text-[#6D826E] dark:text-[#95AD95]" />
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                         ) : (
                           <Circle className="w-4 h-4" />
                         )}
@@ -406,13 +527,13 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                         <p
                           className={`text-sm font-medium leading-snug ${
                             task.completed
-                              ? 'line-through text-[#1F241E]/45 dark:text-[#F2EDE4]/45'
-                              : ''
+                              ? 'line-through text-slate-400 dark:text-slate-500'
+                              : 'text-slate-900 dark:text-slate-100'
                           }`}
                         >
                           {task.title}
                         </p>
-                        <p className="text-[11px] font-mono text-[#1F241E]/55 dark:text-[#F2EDE4]/55 mt-0.5 truncate">
+                        <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                           {task.priority} · {task.effortMinutes}m
                           {ctxLabel ? ` · ${ctxLabel}` : ''}
                         </p>
@@ -424,18 +545,21 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           </div>
 
           {topThreeTasks.length < 3 && (
-            <form onSubmit={handleQuickAddPriority} className="space-y-2 pt-2 border-t border-[#1F241E]/8 dark:border-[#F2EDE4]/8">
+            <form
+              onSubmit={handleQuickAddPriority}
+              className="space-y-2 pt-3 border-t border-slate-200/80 dark:border-white/10"
+            >
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={quickTaskTitle}
                   onChange={(e) => setQuickTaskTitle(e.target.value)}
                   placeholder="Add a concrete action for today..."
-                  className="flex-1 px-3 py-1.5 text-sm rounded-lg bg-[#F5F1E9] dark:bg-[#151412] border border-[#1F241E]/12 dark:border-[#F2EDE4]/12 focus:outline-none focus:border-[#B87B3E]"
+                  className="flex-1 px-3 py-1.5 text-sm rounded-lg bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/12 focus:outline-none focus:border-[#2563EB]"
                 />
                 <button
                   type="submit"
-                  className="px-3 py-1.5 rounded-lg bg-[#213026] text-[#F2EDE4] dark:bg-[#D59E5E] dark:text-[#18231C] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-lg bg-[#2563EB] text-white hover:bg-[#1D4ED8] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Add
@@ -445,7 +569,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                 <select
                   value={quickTaskProjectId}
                   onChange={(e) => setQuickTaskProjectId(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs rounded-lg bg-[#F5F1E9] dark:bg-[#151412] border border-[#1F241E]/12 dark:border-[#F2EDE4]/12 text-[#1F241E]/75 dark:text-[#F2EDE4]/75"
+                  className="w-full px-3 py-1.5 text-xs rounded-lg bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/12 text-slate-600 dark:text-slate-300"
                 >
                   <option value="">Link to a running project (optional)</option>
                   {runningProjects.map((p) => (
@@ -459,30 +583,32 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           )}
         </section>
 
-        {/* Column 2: Daily Rituals */}
-        <section className="lg:col-span-4 rounded-2xl bg-[#FCFBF8] dark:bg-[#1F1D19] border border-[#1F241E]/10 dark:border-[#F2EDE4]/10 p-6">
-          <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-[#1F241E]/10 dark:border-[#F2EDE4]/10">
+        {/* Column 2: Daily Rituals with 7-Day Rhythm Bars */}
+        <section className="lg:col-span-4 rounded-2xl bg-white dark:bg-[#121826] border border-slate-200/90 dark:border-white/10 p-6 compass-card">
+          <div className="flex items-center justify-between gap-2 pb-3.5 border-b border-slate-200/80 dark:border-white/10">
             <div>
-              <h2 className="font-sans text-lg font-bold tracking-tight">Daily Rituals</h2>
-              <p className="text-xs text-[#1F241E]/55 dark:text-[#F2EDE4]/55 font-mono tabular-nums mt-0.5">
+              <h2 className="font-sans text-lg font-bold tracking-tight text-slate-950 dark:text-white">
+                Daily Rituals
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums mt-0.5">
                 7-day consistency: {weeklyHabitRate}%
               </p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('planner')}
-              className="text-xs font-medium text-[#B87B3E] dark:text-[#D59E5E] hover:underline cursor-pointer"
+              className="text-xs font-semibold text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
             >
               All Habits
             </button>
           </div>
 
           {workspace.habits.length === 0 ? (
-            <p className="mt-4 text-sm text-[#1F241E]/65 dark:text-[#F2EDE4]/65">
+            <p className="mt-4 text-sm text-slate-500 dark:text-slate-400 leading-relaxed">
               Add calm daily habits in your Daily Planner to sustain energy across your six projects.
             </p>
           ) : (
-            <ul className="mt-4 space-y-2">
+            <ul className="mt-4 space-y-2.5">
               {workspace.habits.map((h) => {
                 const done = workspace.habitLogs.some(
                   (l) => l.habitId === h.id && l.date === todayISO && l.completed
@@ -493,27 +619,51 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                     <button
                       type="button"
                       onClick={() => toggleHabitToday(h.id)}
-                      className={`w-full px-3 py-2.5 rounded-xl border text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                      className={`w-full px-3.5 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                         done
-                          ? 'bg-[#6D826E]/14 border-[#6D826E]/40 dark:bg-[#95AD95]/14 dark:border-[#95AD95]/35'
-                          : 'bg-[#F5F1E9]/65 dark:bg-[#151412]/70 border-[#1F241E]/10 dark:border-[#F2EDE4]/10 hover:border-[#B87B3E]/55'
+                          ? 'bg-emerald-50/75 border-emerald-500/35 dark:bg-emerald-500/12 dark:border-emerald-400/35'
+                          : 'bg-slate-50/75 dark:bg-white/[0.03] border-slate-200/80 dark:border-white/10 hover:border-blue-400/60'
                       }`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={`w-4 h-4 rounded-sm flex items-center justify-center border shrink-0 transition-colors ${
-                            done
-                              ? 'bg-[#213026] border-[#213026] text-[#E6B87A] dark:bg-[#95AD95] dark:border-[#95AD95] dark:text-[#151412]'
-                              : 'border-[#1F241E]/25 dark:border-[#F2EDE4]/25'
-                          }`}
-                        >
-                          {done && <Check className="w-3 h-3" />}
+                      <div className="flex items-center justify-between gap-2.5">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`w-4.5 h-4.5 rounded-md flex items-center justify-center border shrink-0 transition-colors ${
+                              done
+                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-transparent'
+                            }`}
+                          >
+                            {done && <Check className="w-3 h-3" />}
+                          </span>
+                          <span className="text-[13px] font-semibold text-slate-900 dark:text-slate-100 truncate">
+                            {h.name}
+                          </span>
+                        </div>
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums shrink-0">
+                          {streak > 0 && <Flame className="w-3 h-3 text-amber-500" />}
+                          {streak}d
                         </span>
-                        <span className="text-xs font-medium truncate">{h.name}</span>
                       </div>
-                      <span className="font-mono text-[11px] text-[#6D826E] dark:text-[#D59E5E] tabular-nums shrink-0">
-                        {streak}d
-                      </span>
+
+                      {/* Real 7-day habit log rhythm ticks */}
+                      <div className="mt-2 pl-7 flex items-center gap-1">
+                        {last7Days.map((dayIso) => {
+                          const hit = workspace.habitLogs.some(
+                            (l) => l.habitId === h.id && l.date === dayIso && l.completed
+                          );
+                          return (
+                            <span
+                              key={dayIso}
+                              className={`h-1 flex-1 rounded-full ${
+                                hit
+                                  ? 'bg-emerald-500 dark:bg-emerald-400'
+                                  : 'bg-slate-200 dark:bg-white/10'
+                              }`}
+                            />
+                          );
+                        })}
+                      </div>
                     </button>
                   </li>
                 );
@@ -525,13 +675,13 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         {/* Column 3: Celestial Rhythm & Quick Reflection */}
         <section className="lg:col-span-3 space-y-5 flex flex-col justify-between">
           {workspace.profile.privacy.showAstrologyOnDashboard && (
-            <div className="rounded-2xl bg-[#1C2820] text-[#F2EDE4] border border-[#D59E5E]/22 p-5 way-surface-glow">
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#F2EDE4]/12">
+            <div className="rounded-2xl bg-[#0F172A] text-white border border-blue-400/25 p-5 way-surface-glow compass-card">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/12">
                 <div className="flex items-center gap-2.5">
-                  <MiniMoonDisc phaseAngle={sky.moonPhaseAngle} size={32} />
+                  <MiniMoonDisc phaseAngle={sky.moonPhaseAngle} size={36} />
                   <div>
                     <h2 className="font-sans text-sm font-bold tracking-tight">Celestial Rhythm</h2>
-                    <p className="font-mono text-[11px] text-[#E6B87A] tabular-nums">
+                    <p className="font-mono text-[11px] text-[#FBBF24] tabular-nums">
                       {sky.moonPhaseName} · {sky.moonIllumination}%
                     </p>
                   </div>
@@ -539,24 +689,26 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('astrology')}
-                  className="text-xs text-[#E6B87A] hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-blue-300 hover:underline cursor-pointer"
                 >
                   Chart
                 </button>
               </div>
-              <p className="mt-3 text-xs text-[#F2EDE4]/78 leading-relaxed italic font-serif">
+              <p className="mt-3 text-xs text-slate-200/90 leading-relaxed italic font-serif">
                 “{sky.moonSign.growthInvitation}.”
               </p>
             </div>
           )}
 
-          <div className="rounded-2xl bg-[#FCFBF8] dark:bg-[#1F1D19] border border-[#1F241E]/10 dark:border-[#F2EDE4]/10 p-5 flex-1">
+          <div className="rounded-2xl bg-white dark:bg-[#121826] border border-slate-200/90 dark:border-white/10 p-5 flex-1 compass-card">
             <div className="flex items-center justify-between gap-2 mb-3">
-              <h2 className="font-sans text-sm font-bold tracking-tight">Quick Reflection</h2>
+              <h2 className="font-sans text-sm font-bold tracking-tight text-slate-950 dark:text-white">
+                Quick Reflection
+              </h2>
               <button
                 type="button"
                 onClick={() => onNavigate('journal')}
-                className="text-xs font-medium text-[#B87B3E] dark:text-[#D59E5E] hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[#2563EB] dark:text-[#60A5FA] hover:underline cursor-pointer"
               >
                 Journal
               </button>
@@ -567,15 +719,15 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                 value={quickReflection}
                 onChange={(e) => setQuickReflection(e.target.value)}
                 placeholder="Capture a quick note from today's project progress..."
-                className="w-full px-3 py-2 text-sm rounded-xl bg-[#F5F1E9] dark:bg-[#151412] border border-[#1F241E]/12 dark:border-[#F2EDE4]/12 focus:outline-none focus:border-[#B87B3E]"
+                className="w-full px-3 py-2 text-sm rounded-xl bg-slate-50 dark:bg-[#0B0F17] border border-slate-200 dark:border-white/12 focus:outline-none focus:border-[#2563EB]"
               />
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-[#6D826E] dark:text-[#95AD95]">
+                <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
                   {reflectionSaved ? 'Saved to Journal.' : 'Private note'}
                 </span>
                 <button
                   type="submit"
-                  className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-[#213026] text-[#F2EDE4] dark:bg-[#D59E5E] dark:text-[#18231C] cursor-pointer"
+                  className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-[#0F172A] text-white dark:bg-[#2563EB] hover:opacity-92 transition-opacity cursor-pointer"
                 >
                   Save
                 </button>

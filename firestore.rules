@@ -10,10 +10,6 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
     function isValidId(id) {
       return id is string
         && id.size() >= 1
@@ -21,10 +17,28 @@ service cloud.firestore {
         && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidUuid(id) {
+      return id is string
+        && id.matches('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+    }
+
+    // Owner check supporting UUID/GUID userId documents linked via `authUid`
+    // (plus backward-compatible fallback for legacy documents keyed by request.auth.uid).
+    function isUserDocOwner(userId) {
+      return isSignedIn() && (
+        request.auth.uid == userId
+        || (
+          exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.authUid == request.auth.uid
+        )
+      );
+    }
+
     function isValidUserRoot(data, userId) {
-      return data.keys().hasAll(['userId', 'profile', 'birthProfile', 'vision'])
+      return data.keys().hasAll(['userId', 'authUid', 'profile', 'birthProfile', 'vision'])
         && data.keys().hasOnly([
           'userId',
+          'authUid',
           'email',
           'createdAt',
           'profile',
@@ -38,7 +52,9 @@ service cloud.firestore {
         ])
         && data.userId is string
         && data.userId == userId
-        && data.userId == request.auth.uid
+        && (isValidUuid(data.userId) || data.userId == request.auth.uid)
+        && data.authUid is string
+        && data.authUid == request.auth.uid
         && (!('email' in data) || (data.email is string && data.email.size() <= 320))
         && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
         && data.profile is map
@@ -61,7 +77,6 @@ service cloud.firestore {
         ])
         && data.id == goalId
         && data.userId == userId
-        && data.userId == request.auth.uid
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
         && (!('description' in data) || (data.description is string && data.description.size() <= 2000))
         && data.category in [
@@ -86,7 +101,6 @@ service cloud.firestore {
         ])
         && data.id == projectId
         && data.userId == userId
-        && data.userId == request.auth.uid
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
         && (!('goalId' in data) || (data.goalId is string && data.goalId.size() <= 128))
         && (!('description' in data) || (data.description is string && data.description.size() <= 2000))
@@ -110,7 +124,6 @@ service cloud.firestore {
         ])
         && data.id == taskId
         && data.userId == userId
-        && data.userId == request.auth.uid
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
         && (!('description' in data) || (data.description is string && data.description.size() <= 2000))
         && (!('goalId' in data) || (data.goalId is string && data.goalId.size() <= 128))
@@ -136,7 +149,6 @@ service cloud.firestore {
         ])
         && data.id == habitId
         && data.userId == userId
-        && data.userId == request.auth.uid
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
         && data.category in ['Mindfulness', 'Movement', 'Learning', 'Reflection', 'Sleep & Rest', 'Focus']
         && data.targetDaysPerWeek is number && data.targetDaysPerWeek >= 1 && data.targetDaysPerWeek <= 7
@@ -149,7 +161,6 @@ service cloud.firestore {
       return data.keys().hasAll(['userId', 'habitId', 'date', 'completed'])
         && data.keys().hasOnly(['userId', 'habitId', 'date', 'completed', 'updatedAt'])
         && data.userId == userId
-        && data.userId == request.auth.uid
         && data.habitId is string && data.habitId.size() >= 1 && data.habitId.size() <= 128
         && data.date is string && data.date.size() == 10
         && data.completed is bool
@@ -164,7 +175,6 @@ service cloud.firestore {
         ])
         && data.id == entryId
         && data.userId == userId
-        && data.userId == request.auth.uid
         && data.date is string && data.date.size() <= 32
         && data.type in ['Daily', 'Gratitude', 'Weekly Review', 'Monthly Reflection']
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
@@ -181,102 +191,109 @@ service cloud.firestore {
         && data.keys().hasOnly(['id', 'userId', 'title', 'messages', 'updatedAt'])
         && data.id == conversationId
         && data.userId == userId
-        && data.userId == request.auth.uid
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
         && data.messages is list && data.messages.size() <= 100
         && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64) || data.updatedAt is timestamp);
     }
 
     // -------------------------------------------------------------------------
-    // User Root & Normalized Subcollections (Owner-Only Isolation)
+    // User Root (UUID/GUID keyed) & Normalized Subcollections (Owner-Only Isolation)
     // -------------------------------------------------------------------------
     match /users/{userId} {
-      allow get: if isValidId(userId) && isOwner(userId);
-      allow list: if false;
-      allow create: if isValidId(userId)
-        && isOwner(userId)
+      allow get: if isValidId(userId) && isSignedIn() && (
+        request.auth.uid == userId
+        || (resource != null && resource.data.authUid == request.auth.uid)
+      );
+      allow list: if isSignedIn() && resource.data.authUid == request.auth.uid;
+      allow create: if isValidUuid(userId)
+        && isSignedIn()
+        && request.resource.data.authUid == request.auth.uid
         && isValidUserRoot(request.resource.data, userId);
       allow update: if isValidId(userId)
-        && isOwner(userId)
-        && isValidUserRoot(request.resource.data, userId)
-        && request.resource.data.userId == resource.data.userId;
-      allow delete: if isValidId(userId) && isOwner(userId);
+        && isSignedIn()
+        && (resource.data.authUid == request.auth.uid || request.auth.uid == userId)
+        && request.resource.data.authUid == request.auth.uid
+        && request.resource.data.userId == resource.data.userId
+        && isValidUserRoot(request.resource.data, userId);
+      allow delete: if isValidId(userId)
+        && isSignedIn()
+        && (resource.data.authUid == request.auth.uid || request.auth.uid == userId);
 
       match /goals/{goalId} {
-        allow get: if isValidId(userId) && isValidId(goalId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId);
-        allow create: if isValidId(userId) && isValidId(goalId) && isOwner(userId)
+        allow get: if isValidId(userId) && isValidId(goalId) && isUserDocOwner(userId);
+        allow list: if isValidId(userId) && isUserDocOwner(userId);
+        allow create: if isValidId(userId) && isValidId(goalId) && isUserDocOwner(userId)
           && isValidGoal(request.resource.data, userId, goalId);
-        allow update: if isValidId(userId) && isValidId(goalId) && isOwner(userId)
+        allow update: if isValidId(userId) && isValidId(goalId) && isUserDocOwner(userId)
           && isValidGoal(request.resource.data, userId, goalId)
           && request.resource.data.userId == resource.data.userId;
-        allow delete: if isValidId(userId) && isValidId(goalId) && isOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(goalId) && isUserDocOwner(userId);
       }
 
       match /projects/{projectId} {
-        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId);
-        allow create: if isValidId(userId) && isValidId(projectId) && isOwner(userId)
+        allow get: if isValidId(userId) && isValidId(projectId) && isUserDocOwner(userId);
+        allow list: if isValidId(userId) && isUserDocOwner(userId);
+        allow create: if isValidId(userId) && isValidId(projectId) && isUserDocOwner(userId)
           && isValidProject(request.resource.data, userId, projectId);
-        allow update: if isValidId(userId) && isValidId(projectId) && isOwner(userId)
+        allow update: if isValidId(userId) && isValidId(projectId) && isUserDocOwner(userId)
           && isValidProject(request.resource.data, userId, projectId)
           && request.resource.data.userId == resource.data.userId;
-        allow delete: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(projectId) && isUserDocOwner(userId);
       }
 
       match /tasks/{taskId} {
-        allow get: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId);
-        allow create: if isValidId(userId) && isValidId(taskId) && isOwner(userId)
+        allow get: if isValidId(userId) && isValidId(taskId) && isUserDocOwner(userId);
+        allow list: if isValidId(userId) && isUserDocOwner(userId);
+        allow create: if isValidId(userId) && isValidId(taskId) && isUserDocOwner(userId)
           && isValidTask(request.resource.data, userId, taskId);
-        allow update: if isValidId(userId) && isValidId(taskId) && isOwner(userId)
+        allow update: if isValidId(userId) && isValidId(taskId) && isUserDocOwner(userId)
           && isValidTask(request.resource.data, userId, taskId)
           && request.resource.data.userId == resource.data.userId;
-        allow delete: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(taskId) && isUserDocOwner(userId);
       }
 
       match /habits/{habitId} {
-        allow get: if isValidId(userId) && isValidId(habitId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId);
-        allow create: if isValidId(userId) && isValidId(habitId) && isOwner(userId)
+        allow get: if isValidId(userId) && isValidId(habitId) && isUserDocOwner(userId);
+        allow list: if isValidId(userId) && isUserDocOwner(userId);
+        allow create: if isValidId(userId) && isValidId(habitId) && isUserDocOwner(userId)
           && isValidHabit(request.resource.data, userId, habitId);
-        allow update: if isValidId(userId) && isValidId(habitId) && isOwner(userId)
+        allow update: if isValidId(userId) && isValidId(habitId) && isUserDocOwner(userId)
           && isValidHabit(request.resource.data, userId, habitId)
           && request.resource.data.userId == resource.data.userId;
-        allow delete: if isValidId(userId) && isValidId(habitId) && isOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(habitId) && isUserDocOwner(userId);
       }
 
       match /habitLogs/{logId} {
-        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId);
-        allow create: if isValidId(userId) && isValidId(logId) && isOwner(userId)
+        allow get: if isValidId(userId) && isValidId(logId) && isUserDocOwner(userId);
+        allow list: if isValidId(userId) && isUserDocOwner(userId);
+        allow create: if isValidId(userId) && isValidId(logId) && isUserDocOwner(userId)
           && isValidHabitLog(request.resource.data, userId);
-        allow update: if isValidId(userId) && isValidId(logId) && isOwner(userId)
+        allow update: if isValidId(userId) && isValidId(logId) && isUserDocOwner(userId)
           && isValidHabitLog(request.resource.data, userId)
           && request.resource.data.userId == resource.data.userId;
-        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(logId) && isUserDocOwner(userId);
       }
 
       match /journalEntries/{entryId} {
-        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId);
-        allow create: if isValidId(userId) && isValidId(entryId) && isOwner(userId)
+        allow get: if isValidId(userId) && isValidId(entryId) && isUserDocOwner(userId);
+        allow list: if isValidId(userId) && isUserDocOwner(userId);
+        allow create: if isValidId(userId) && isValidId(entryId) && isUserDocOwner(userId)
           && isValidJournalEntry(request.resource.data, userId, entryId);
-        allow update: if isValidId(userId) && isValidId(entryId) && isOwner(userId)
+        allow update: if isValidId(userId) && isValidId(entryId) && isUserDocOwner(userId)
           && isValidJournalEntry(request.resource.data, userId, entryId)
           && request.resource.data.userId == resource.data.userId;
-        allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(entryId) && isUserDocOwner(userId);
       }
 
       match /aiConversations/{conversationId} {
-        allow get: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
-        allow list: if isValidId(userId) && isOwner(userId);
-        allow create: if isValidId(userId) && isValidId(conversationId) && isOwner(userId)
+        allow get: if isValidId(userId) && isValidId(conversationId) && isUserDocOwner(userId);
+        allow list: if isValidId(userId) && isUserDocOwner(userId);
+        allow create: if isValidId(userId) && isValidId(conversationId) && isUserDocOwner(userId)
           && isValidAIConversation(request.resource.data, userId, conversationId);
-        allow update: if isValidId(userId) && isValidId(conversationId) && isOwner(userId)
+        allow update: if isValidId(userId) && isValidId(conversationId) && isUserDocOwner(userId)
           && isValidAIConversation(request.resource.data, userId, conversationId)
           && request.resource.data.userId == resource.data.userId;
-        allow delete: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+        allow delete: if isValidId(userId) && isValidId(conversationId) && isUserDocOwner(userId);
       }
     }
 

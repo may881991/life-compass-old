@@ -7,6 +7,7 @@ import {CinematicHeroBanner} from './CinematicHeroBanner';
 interface LandingPageProps {
   onOpenAuth: (mode: 'signup' | 'login') => void;
   onLaunchDemo: () => void;
+  onOpenSharedWorld: () => void;
 }
 
 const CAPABILITIES = [
@@ -44,7 +45,11 @@ const CAPABILITIES = [
   },
 ];
 
-export const LandingPage: React.FC<LandingPageProps> = ({onOpenAuth, onLaunchDemo}) => {
+export const LandingPage: React.FC<LandingPageProps> = ({
+  onOpenAuth,
+  onLaunchDemo,
+  onOpenSharedWorld,
+}) => {
   const [editorialImgFailed, setEditorialImgFailed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [scrolledPastHero, setScrolledPastHero] = useState(false);
@@ -97,6 +102,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({onOpenAuth, onLaunchDem
             </a>
             <button
               type="button"
+              onClick={onOpenSharedWorld}
+              className="hover:text-[#D59E5E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              Shared World
+            </button>
+            <button
+              type="button"
               onClick={() => onOpenAuth('login')}
               className="hover:text-[#D59E5E] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
@@ -135,6 +147,16 @@ export const LandingPage: React.FC<LandingPageProps> = ({onOpenAuth, onLaunchDem
             <a href="#philosophy" onClick={() => setMobileMenuOpen(false)} className="block py-1 text-[#1F241E]/80">
               Philosophy
             </a>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onOpenSharedWorld();
+              }}
+              className="block w-full text-left py-1 font-medium text-[#1F241E]"
+            >
+              Shared World
+            </button>
             <div className="pt-2 flex items-center gap-3 border-t border-[#1F241E]/10">
               <button
                 type="button"

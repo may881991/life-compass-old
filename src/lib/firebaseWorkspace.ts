@@ -7,6 +7,8 @@ import {
   onSnapshot,
   query,
   serverTimestamp,
+  setDoc,
+  where,
   writeBatch,
   type DocumentData,
   type DocumentReference,
@@ -167,7 +169,8 @@ export function sanitizeWorkspaceForFirestore(ws: UserWorkspace): UserWorkspace 
 
   const normalized: UserWorkspace = {
     ...ws,
-    userId: sanitizeDocId(ws.userId),
+    userId: String(ws.userId || '').trim(),
+    authUid: sanitizeOptionalString(ws.authUid, 128),
     email: sanitizeOptionalString(ws.email, 320),
     createdAt: sanitizeOptionalString(ws.createdAt, 64),
     profile: {
@@ -279,6 +282,7 @@ export function serializeWorkspaceHash(ws: UserWorkspace): string {
 function buildRootDocPayload(ws: UserWorkspace): Record<string, unknown> {
   return stripNullishDeep({
     userId: ws.userId,
+    authUid: ws.authUid || auth.currentUser?.uid,
     email: ws.email,
     createdAt: ws.createdAt,
     profile: ws.profile,
@@ -523,11 +527,11 @@ export type CloudFetchResult =
 
 /**
  * Loads the user's normalized root document and all 7 subcollections in parallel.
- * Distinguishes `not_found` from network/permission errors so callers never overwrite
- * existing cloud workspaces with blank defaults when a read fails.
+ * Queries `users` by `authUid == fbAuthUid` (so `users/{userId}` uses a standard UUID/GUID),
+ * with automatic fallback to any legacy document keyed directly by `fbAuthUid`.
  */
-export async function fetchUserWorkspaceFromCloud(uid: string): Promise<CloudFetchResult> {
-  const rootPath = `users/${uid}`;
+export async function fetchUserWorkspaceFromCloud(fbAuthUid: string): Promise<CloudFetchResult> {
+  const rootPath = `users?authUid=${fbAuthUid}`;
   let timeoutHandle: number | null = null;
   try {
     const timeoutPromise = new Promise<never>((_, reject) => {
@@ -541,14 +545,44 @@ export async function fetchUserWorkspaceFromCloud(uid: string): Promise<CloudFet
     });
 
     const loadAll = async (): Promise<CloudFetchResult> => {
-      const rootSnap = await getDoc(doc(db, FIRESTORE_COLLECTIONS.users, uid));
-      if (!rootSnap.exists()) return {status: 'not_found'};
+      if (auth.currentUser && auth.currentUser.uid === fbAuthUid) {
+        await auth.currentUser.getIdToken().catch(() => undefined);
+      }
 
-      const rootData = rootSnap.data();
+      // 1. Primary lookup: find user's UUID document by Firebase Auth UID (`authUid`)
+      let resolvedUserId: string | null = null;
+      let rootData: DocumentData | null = null;
+
+      const byAuthSnap = await getDocs(
+        query(
+          collection(db, FIRESTORE_COLLECTIONS.users),
+          where('authUid', '==', fbAuthUid),
+          limit(1)
+        )
+      );
+
+      if (!byAuthSnap.empty) {
+        const matched = byAuthSnap.docs[0];
+        resolvedUserId = matched.id;
+        rootData = matched.data();
+      } else {
+        // 2. Legacy fallback: check if an older document was keyed directly by Firebase Auth UID
+        const legacySnap = await getDoc(doc(db, FIRESTORE_COLLECTIONS.users, fbAuthUid));
+        if (legacySnap.exists()) {
+          resolvedUserId = legacySnap.id;
+          rootData = legacySnap.data();
+        }
+      }
+
+      if (!resolvedUserId || !rootData) return {status: 'not_found'};
 
       // Legacy v1 single-document workspace fallback -> hydrate & auto-migrate to subcollections
       if (!rootData.profile && rootData.workspace) {
-        const legacyWs = sanitizeWorkspaceForFirestore(rootData.workspace as UserWorkspace);
+        const legacyWs = sanitizeWorkspaceForFirestore({
+          ...(rootData.workspace as UserWorkspace),
+          userId: resolvedUserId,
+          authUid: fbAuthUid,
+        });
         void saveUserWorkspaceToCloud(legacyWs, null).catch(() => undefined);
         return {status: 'found', workspace: legacyWs};
       }
@@ -556,6 +590,8 @@ export async function fetchUserWorkspaceFromCloud(uid: string): Promise<CloudFet
       if (!rootData.profile || !rootData.birthProfile || !rootData.vision) {
         return {status: 'not_found'};
       }
+
+      const docUserId = resolvedUserId;
 
       const [
         goalsSnap,
@@ -566,22 +602,26 @@ export async function fetchUserWorkspaceFromCloud(uid: string): Promise<CloudFet
         journalSnap,
         convSnap,
       ] = await Promise.all([
-        getDocs(query(collection(db, 'users', uid, 'goals'), limit(COLLECTION_LIMITS.goals))),
-        getDocs(query(collection(db, 'users', uid, 'projects'), limit(COLLECTION_LIMITS.projects))),
-        getDocs(query(collection(db, 'users', uid, 'tasks'), limit(COLLECTION_LIMITS.tasks))),
-        getDocs(query(collection(db, 'users', uid, 'habits'), limit(COLLECTION_LIMITS.habits))),
+        getDocs(query(collection(db, 'users', docUserId, 'goals'), limit(COLLECTION_LIMITS.goals))),
         getDocs(
-          query(collection(db, 'users', uid, 'habitLogs'), limit(COLLECTION_LIMITS.habitLogs))
+          query(collection(db, 'users', docUserId, 'projects'), limit(COLLECTION_LIMITS.projects))
+        ),
+        getDocs(query(collection(db, 'users', docUserId, 'tasks'), limit(COLLECTION_LIMITS.tasks))),
+        getDocs(
+          query(collection(db, 'users', docUserId, 'habits'), limit(COLLECTION_LIMITS.habits))
+        ),
+        getDocs(
+          query(collection(db, 'users', docUserId, 'habitLogs'), limit(COLLECTION_LIMITS.habitLogs))
         ),
         getDocs(
           query(
-            collection(db, 'users', uid, 'journalEntries'),
+            collection(db, 'users', docUserId, 'journalEntries'),
             limit(COLLECTION_LIMITS.journalEntries)
           )
         ),
         getDocs(
           query(
-            collection(db, 'users', uid, 'aiConversations'),
+            collection(db, 'users', docUserId, 'aiConversations'),
             limit(COLLECTION_LIMITS.aiConversations)
           )
         ),
@@ -590,7 +630,8 @@ export async function fetchUserWorkspaceFromCloud(uid: string): Promise<CloudFet
       return {
         status: 'found',
         workspace: {
-          userId: uid,
+          userId: docUserId,
+          authUid: typeof rootData.authUid === 'string' ? rootData.authUid : fbAuthUid,
           email: typeof rootData.email === 'string' ? rootData.email : undefined,
           createdAt: typeof rootData.createdAt === 'string' ? rootData.createdAt : undefined,
           profile: rootData.profile,
@@ -632,38 +673,87 @@ export async function fetchUserWorkspaceFromCloud(uid: string): Promise<CloudFet
   }
 }
 
+function assertCloudOwnership(ws: UserWorkspace): string {
+  const currentAuthUid = auth.currentUser?.uid;
+  const expectedAuthUid = ws.authUid || ws.userId;
+  if (!currentAuthUid || currentAuthUid !== expectedAuthUid) {
+    throw new Error(
+      `Skipped Firestore save: authenticated user (${currentAuthUid || 'none'}) does not match workspace owner (${expectedAuthUid}).`
+    );
+  }
+  if (!ws.userId) {
+    throw new Error('Skipped Firestore save: workspace userId (UUID) is missing.');
+  }
+  return currentAuthUid;
+}
+
+/**
+ * Writes ONLY the root `users/{userId}` (UUID) document independently so that creating a user record
+ * on Google or Email sign-in can never be rolled back by a subcollection batch error.
+ */
+export async function ensureUserRootDocument(wsRaw: UserWorkspace): Promise<void> {
+  const currentAuthUid = assertCloudOwnership(wsRaw);
+  const ws = sanitizeWorkspaceForFirestore({
+    ...wsRaw,
+    authUid: currentAuthUid,
+  });
+  const uid = ws.userId;
+
+  await auth.currentUser?.getIdToken().catch(() => undefined);
+
+  const rootPayload = buildRootDocPayload(ws);
+  const rootPath = `users/${uid}`;
+  try {
+    await setDoc(doc(db, FIRESTORE_COLLECTIONS.users, uid), {
+      ...rootPayload,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, rootPath);
+  }
+}
+
 /**
  * Quota-efficient diff sync: compares previous synced workspace against next workspace
- * and writes ONLY the modified/added/deleted documents across `users/{uid}` and its 7 subcollections.
+ * and writes ONLY the modified/added/deleted documents across `users/{userId}` (UUID) and its 7 subcollections.
+ * The root `users/{userId}` document is written first and independently so subcollection issues
+ * never block or roll back creating the user profile in the `users` collection.
  */
 export async function saveUserWorkspaceToCloud(
   nextRaw: UserWorkspace,
   prevRaw: UserWorkspace | null = null
 ): Promise<void> {
-  const next = sanitizeWorkspaceForFirestore(nextRaw);
-  const prev = prevRaw ? sanitizeWorkspaceForFirestore(prevRaw) : null;
+  const currentAuthUid = assertCloudOwnership(nextRaw);
+  const next = sanitizeWorkspaceForFirestore({
+    ...nextRaw,
+    authUid: currentAuthUid,
+  });
+  const prev = prevRaw
+    ? sanitizeWorkspaceForFirestore({
+        ...prevRaw,
+        authUid: prevRaw.authUid || currentAuthUid,
+      })
+    : null;
   const uid = next.userId;
 
-  // Guard against writing when auth user does not match workspace owner
-  if (!auth.currentUser || auth.currentUser.uid !== uid) {
-    throw new Error(
-      `Skipped Firestore save: authenticated user (${auth.currentUser?.uid || 'none'}) does not match workspace owner (${uid}).`
-    );
-  }
+  await auth.currentUser?.getIdToken().catch(() => undefined);
 
-  const ops: BatchOp[] = [];
-
-  // 1. Root document diff (`users/{uid}`)
+  // 1. Root document diff (`users/{userId}`) — written independently before subcollection batch
   const nextRoot = buildRootDocPayload(next);
   const prevRoot = prev ? buildRootDocPayload(prev) : null;
   if (!prevRoot || JSON.stringify(nextRoot) !== JSON.stringify(prevRoot)) {
-    ops.push({
-      type: 'set',
-      ref: doc(db, 'users', uid),
-      data: {...nextRoot, updatedAt: serverTimestamp()},
-      path: `users/${uid}`,
-    });
+    const rootPath = `users/${uid}`;
+    try {
+      await setDoc(doc(db, FIRESTORE_COLLECTIONS.users, uid), {
+        ...nextRoot,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, rootPath);
+    }
   }
+
+  const ops: BatchOp[] = [];
 
   // Helper for collection-level diffing
   const queueCollectionDiff = <T,>(
@@ -808,6 +898,7 @@ export function subscribeUserWorkspace(
       if (!data.profile || !data.birthProfile || !data.vision) return;
       safeApply(snap.metadata.hasPendingWrites, (prev) => ({
         ...prev,
+        authUid: typeof data.authUid === 'string' ? data.authUid : prev.authUid,
         email: typeof data.email === 'string' ? data.email : prev.email,
         createdAt: typeof data.createdAt === 'string' ? data.createdAt : prev.createdAt,
         profile: {

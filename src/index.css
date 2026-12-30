@@ -8,20 +8,21 @@
   --font-serif: "Fraunces", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* The Way to Live — Editorial Organic Brand Tokens */
-  --color-linen: #F5F1E9;
-  --color-alabaster: #FCFBF8;
-  --color-sand: #E6DFD1;
-  --color-espresso: #151412;
-  --color-walnut: #1F1D19;
-  --color-pine: #213026;
-  --color-pine-deep: #18231C;
-  --color-ink: #1F241E;
-  --color-ochre: #B87B3E;
-  --color-brass: #D59E5E;
-  --color-sage-earth: #6D826E;
-  --color-sage-mist: #95AD95;
-  --color-clay: #A96B59;
+  /* Life Compass — Luminous Architectural Studio Palette */
+  --color-linen: #F6F8FB;
+  --color-alabaster: #FFFFFF;
+  --color-sand: #E2E8F0;
+  --color-espresso: #0B0F17;
+  --color-walnut: #121826;
+  --color-pine: #0F172A;
+  --color-pine-deep: #090D16;
+  --color-ink: #0F172A;
+  --color-ochre: #D97706;
+  --color-brass: #F59E0B;
+  --color-cobalt: #2563EB;
+  --color-sage-earth: #059669;
+  --color-sage-mist: #34D399;
+  --color-clay: #E11D48;
 }
 
 @layer base {
@@ -45,12 +46,12 @@
     font-size: 0.75rem;
     line-height: 1.4;
     font-weight: 400;
-    color: rgba(31, 36, 30, 0.42);
+    color: rgba(15, 23, 42, 0.42);
   }
 
   .dark input::placeholder,
   .dark textarea::placeholder {
-    color: rgba(242, 237, 228, 0.38);
+    color: rgba(241, 245, 249, 0.38);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -63,42 +64,64 @@
   }
 }
 
-/* Tactile warm editorial paper accent for hero & sanctuary cards */
+/* Luminous atmospheric backdrop washes */
+.compass-canvas-wash {
+  background-image:
+    radial-gradient(ellipse 68% 45% at 12% 0%, rgba(37, 99, 235, 0.075), transparent 62%),
+    radial-gradient(ellipse 55% 40% at 92% 4%, rgba(245, 158, 11, 0.075), transparent 58%),
+    radial-gradient(ellipse 50% 45% at 85% 92%, rgba(16, 185, 129, 0.055), transparent 60%);
+}
+
+.dark .compass-canvas-wash {
+  background-image:
+    radial-gradient(ellipse 65% 45% at 12% 0%, rgba(59, 130, 246, 0.12), transparent 62%),
+    radial-gradient(ellipse 55% 40% at 92% 4%, rgba(245, 158, 11, 0.09), transparent 58%),
+    radial-gradient(ellipse 50% 45% at 85% 92%, rgba(16, 185, 129, 0.07), transparent 60%);
+}
+
 .way-surface-glow {
-  background-image: radial-gradient(
-    ellipse 80% 60% at 100% 0%,
-    rgba(213, 158, 94, 0.14),
-    transparent 65%
-  );
+  background-image:
+    radial-gradient(ellipse 90% 70% at 100% 0%, rgba(245, 158, 11, 0.22), transparent 62%),
+    radial-gradient(ellipse 70% 60% at 0% 100%, rgba(59, 130, 246, 0.2), transparent 65%);
 }
 
 .way-linen-wash {
-  background-image: radial-gradient(
-    circle at 90% 10%,
-    rgba(184, 123, 62, 0.07),
-    transparent 45%
-  ),
-  radial-gradient(
-    circle at 5% 85%,
-    rgba(109, 130, 110, 0.08),
-    transparent 45%
-  );
+  background-image:
+    radial-gradient(ellipse 68% 45% at 12% 0%, rgba(37, 99, 235, 0.07), transparent 62%),
+    radial-gradient(ellipse 55% 40% at 92% 4%, rgba(245, 158, 11, 0.07), transparent 58%);
 }
 
 .dark .way-linen-wash {
-  background-image: radial-gradient(
-    circle at 90% 10%,
-    rgba(213, 158, 94, 0.06),
-    transparent 45%
-  ),
-  radial-gradient(
-    circle at 5% 85%,
-    rgba(149, 173, 149, 0.05),
-    transparent 45%
-  );
+  background-image:
+    radial-gradient(ellipse 65% 45% at 12% 0%, rgba(59, 130, 246, 0.12), transparent 62%),
+    radial-gradient(ellipse 55% 40% at 92% 4%, rgba(245, 158, 11, 0.09), transparent 58%);
 }
 
-/* Refined organic scrollbars */
+.compass-card {
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 10px 28px -16px rgba(15, 23, 42, 0.1);
+}
+
+.dark .compass-card {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.35),
+    0 14px 32px -16px rgba(0, 0, 0, 0.55);
+}
+
+.compass-hero-gradient {
+  background-image:
+    radial-gradient(ellipse 75% 95% at 92% 10%, rgba(245, 158, 11, 0.13), transparent 58%),
+    radial-gradient(ellipse 65% 85% at 6% 100%, rgba(37, 99, 235, 0.08), transparent 60%);
+}
+
+.dark .compass-hero-gradient {
+  background-image:
+    radial-gradient(ellipse 75% 95% at 92% 10%, rgba(245, 158, 11, 0.16), transparent 58%),
+    radial-gradient(ellipse 65% 85% at 6% 100%, rgba(59, 130, 246, 0.16), transparent 60%);
+}
+
+/* Refined scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -109,15 +132,19 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(31, 36, 30, 0.16);
+  background: rgba(15, 23, 42, 0.16);
   border-radius: 3px;
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: rgba(213, 158, 94, 0.24);
+  background: rgba(148, 163, 184, 0.24);
 }
 
-/* React Flow editorial overrides */
+/* React Flow crisp high-contrast styling — never let OS dark mode hijack light canvases */
+.react-flow {
+  --xy-background-color-default: transparent;
+}
+
 .react-flow__node {
   font-family: var(--font-sans);
 }
@@ -129,33 +156,108 @@
 
 .react-flow__edge.selected .react-flow__edge-path,
 .react-flow__edge:hover .react-flow__edge-path {
-  stroke-width: 3.5px !important;
+  stroke-width: 3.75px !important;
 }
 
 .react-flow__controls {
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08) !important;
-  border: 1px solid rgba(31, 36, 30, 0.16) !important;
-  border-radius: 10px !important;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1) !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+  border-radius: 12px !important;
   overflow: hidden;
   background: #ffffff !important;
 }
 
 .react-flow__controls-button {
   background: #ffffff !important;
-  color: #1F241E !important;
-  border-bottom-color: rgba(31, 36, 30, 0.12) !important;
+  color: #0F172A !important;
+  border-bottom-color: rgba(15, 23, 42, 0.1) !important;
 }
 
-.dark .react-flow__controls {
-  border-color: rgba(242, 237, 228, 0.18) !important;
+.react-flow__controls-button:hover {
+  background: #F1F5F9 !important;
 }
 
-.dark .react-flow__controls-button {
-  background: #213026 !important;
-  color: #F2EDE4 !important;
-  border-bottom-color: rgba(242, 237, 228, 0.12) !important;
+.react-flow__controls-button svg {
+  fill: #0F172A !important;
 }
 
-.dark .react-flow__controls-button svg {
-  fill: #F2EDE4 !important;
+.react-flow.dark .react-flow__controls {
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  background: #1E293B !important;
 }
+
+.react-flow.dark .react-flow__controls-button {
+  background: #1E293B !important;
+  color: #F8FAFC !important;
+  border-bottom-color: rgba(255, 255, 255, 0.1) !important;
+}
+
+.react-flow.dark .react-flow__controls-button:hover {
+  background: #334155 !important;
+}
+
+.react-flow.dark .react-flow__controls-button svg {
+  fill: #F8FAFC !important;
+}
+
+/* Shared World — The Space Between Earth & Space animations (compositor-only) */
+@keyframes worldBloomRipple {
+  0% {
+    transform: scale(0.35);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(3.4);
+    opacity: 0;
+  }
+}
+
+@keyframes worldAuroraFloat {
+  0%, 100% {
+    transform: translate3d(0px, 0px, 0) scaleY(1);
+    opacity: 0.58;
+  }
+  50% {
+    transform: translate3d(24px, -10px, 0) scaleY(1.06);
+    opacity: 0.78;
+  }
+}
+
+@keyframes worldOrbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes worldStarTwinkle {
+  0%, 100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+.world-bloom-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: worldBloomRipple 2.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.world-aurora-drift {
+  animation: worldAuroraFloat 16s ease-in-out infinite;
+}
+
+.world-orbit-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: worldOrbitSpin 42s linear infinite;
+}
+
+.world-star-twinkle {
+  animation: worldStarTwinkle 5.5s ease-in-out infinite;
+}
+

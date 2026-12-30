@@ -1,5 +1,6 @@
 export type NavSection =
   | 'home'
+  | 'world'
   | 'astrology'
   | 'vision'
   | 'goals'
@@ -61,7 +62,8 @@ export type JournalEntryType =
   | 'Monthly Reflection';
 
 export interface UserAccount {
-  id: string;
+  id: string; // RFC 4122 UUID/GUID matching workspace.userId
+  authUid?: string; // Firebase Auth UID for cloud sessions
   email: string;
   passwordHash: string;
   emailVerified: boolean;
@@ -270,7 +272,8 @@ export interface CachedAstrologyInsight {
 }
 
 export interface UserWorkspace {
-  userId: string;
+  userId: string; // RFC 4122 UUID/GUID
+  authUid?: string; // Firebase Auth UID linking cloud ownership
   email?: string;
   createdAt?: string;
   profile: UserProfile;

@@ -111,6 +111,191 @@ app.get('/api/health', (_req, res) => {
   res.json({ok: true, service: 'life-compass-api'});
 });
 
+// ---------------------------------------------------------------------------
+// Shared World ("The Space Between Earth & Space") — Authoritative Live Sync
+// ---------------------------------------------------------------------------
+interface SharedWorldMarkRecord {
+  id: string;
+  clientMarkId?: string;
+  spotId: string;
+  name: string;
+  message: string;
+  choice: string;
+  createdAt: string;
+}
+
+const VALID_WORLD_SPOT_IDS = new Set([
+  'dawn-limb',
+  'cloud-observatory',
+  'cobalt-drift',
+  'aurora-ribbon',
+  'twilight-ridge',
+  'mesosphere-echo',
+  'karman-arch',
+  'north-star-relay',
+  'zenith-lanterns',
+  'moonrise-balcony',
+  'solstice-drift',
+  'quiet-comet',
+]);
+
+const VALID_ATMOSPHERIC_CHOICES = new Set([
+  'dawn-ember',
+  'aurora-veil',
+  'stratosphere-blue',
+  'noctilucent-silver',
+  'starlight-violet',
+]);
+
+const SHARED_WORLD_DATA_DIR = path.resolve(__dirname, '.data');
+const SHARED_WORLD_FILE = path.join(SHARED_WORLD_DATA_DIR, 'shared-world-marks.json');
+const MAX_SHARED_MARKS = 1200;
+
+function loadSharedWorldMarksFromDisk(): SharedWorldMarkRecord[] {
+  try {
+    if (!fs.existsSync(SHARED_WORLD_FILE)) return [];
+    const raw = fs.readFileSync(SHARED_WORLD_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is SharedWorldMarkRecord =>
+        Boolean(item) &&
+        typeof item.id === 'string' &&
+        typeof item.spotId === 'string' &&
+        VALID_WORLD_SPOT_IDS.has(item.spotId)
+    );
+  } catch {
+    return [];
+  }
+}
+
+let sharedWorldMarks: SharedWorldMarkRecord[] = loadSharedWorldMarksFromDisk();
+const sharedWorldSseClients = new Set<express.Response>();
+
+function persistSharedWorldMarksToDisk(): void {
+  try {
+    fs.mkdirSync(SHARED_WORLD_DATA_DIR, {recursive: true});
+    const tmpFile = `${SHARED_WORLD_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(sharedWorldMarks, null, 2), 'utf8');
+    fs.renameSync(tmpFile, SHARED_WORLD_FILE);
+  } catch (err) {
+    console.error('Failed to persist shared world marks:', err);
+  }
+}
+
+function broadcastSharedWorldEvent(eventName: string, payload: unknown): void {
+  const serialized = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const client of sharedWorldSseClients) {
+    try {
+      client.write(serialized);
+    } catch {
+      sharedWorldSseClients.delete(client);
+    }
+  }
+}
+
+app.get('/api/shared-world/marks', (_req, res) => {
+  res.json({
+    marks: sharedWorldMarks,
+    onlineCount: Math.max(1, sharedWorldSseClients.size),
+  });
+});
+
+app.get('/api/shared-world/stream', (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  sharedWorldSseClients.add(res);
+  const onlineCount = sharedWorldSseClients.size;
+
+  // Send authoritative full state immediately on connect
+  res.write(
+    `event: init\ndata: ${JSON.stringify({marks: sharedWorldMarks, onlineCount})}\n\n`
+  );
+  broadcastSharedWorldEvent('presence', {onlineCount});
+
+  const keepAlive = setInterval(() => {
+    try {
+      res.write(': keepalive\n\n');
+    } catch {
+      clearInterval(keepAlive);
+      sharedWorldSseClients.delete(res);
+    }
+  }, 25000);
+
+  req.on('close', () => {
+    clearInterval(keepAlive);
+    sharedWorldSseClients.delete(res);
+    broadcastSharedWorldEvent('presence', {
+      onlineCount: Math.max(1, sharedWorldSseClients.size),
+    });
+  });
+});
+
+app.post('/api/shared-world/marks', (req, res) => {
+  const body = (req.body || {}) as {
+    spotId?: unknown;
+    name?: unknown;
+    message?: unknown;
+    choice?: unknown;
+    clientMarkId?: unknown;
+  };
+
+  const spotId = typeof body.spotId === 'string' ? body.spotId.trim() : '';
+  if (!VALID_WORLD_SPOT_IDS.has(spotId)) {
+    res.status(400).json({error: 'Invalid world spot selected.'});
+    return;
+  }
+
+  const rawName = typeof body.name === 'string' ? body.name.trim() : '';
+  const rawMessage = typeof body.message === 'string' ? body.message.trim() : '';
+  const cleanName = (rawName || 'Traveler').slice(0, 48);
+  const cleanMessage = rawMessage.slice(0, 180);
+
+  if (!rawName && !rawMessage) {
+    res.status(400).json({error: 'Please enter your name or a short message.'});
+    return;
+  }
+
+  const choice =
+    typeof body.choice === 'string' && VALID_ATMOSPHERIC_CHOICES.has(body.choice)
+      ? body.choice
+      : 'stratosphere-blue';
+
+  const clientMarkId =
+    typeof body.clientMarkId === 'string' && body.clientMarkId.length <= 80
+      ? body.clientMarkId
+      : undefined;
+
+  // Idempotency guard for retries
+  if (clientMarkId) {
+    const existing = sharedWorldMarks.find((m) => m.clientMarkId === clientMarkId);
+    if (existing) {
+      res.status(200).json({mark: existing});
+      return;
+    }
+  }
+
+  const mark: SharedWorldMarkRecord = {
+    id: `mk_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    ...(clientMarkId ? {clientMarkId} : {}),
+    spotId,
+    name: cleanName,
+    message: cleanMessage,
+    choice,
+    createdAt: new Date().toISOString(),
+  };
+
+  sharedWorldMarks = [mark, ...sharedWorldMarks].slice(0, MAX_SHARED_MARKS);
+  persistSharedWorldMarksToDisk();
+  broadcastSharedWorldEvent('mark:created', {mark});
+
+  res.status(201).json({mark});
+});
+
 // Multi-turn streaming AI Life Coach chat
 app.post('/api/coach/chat', async (req, res) => {
   try {
