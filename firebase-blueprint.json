@@ -11,6 +11,14 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
+        "email": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64
+        },
         "profile": {
           "type": "object",
           "description": "User displayName, language, timezone, theme, dashboard widgets, privacy, and notification preferences."

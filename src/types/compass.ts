@@ -271,6 +271,8 @@ export interface CachedAstrologyInsight {
 
 export interface UserWorkspace {
   userId: string;
+  email?: string;
+  createdAt?: string;
   profile: UserProfile;
   birthProfile: BirthProfile;
   vision: LifeVision;

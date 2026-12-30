@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Download, LogOut, Moon, Sun, Trash2, Upload} from 'lucide-react';
 import type {UserAccount, UserWorkspace} from '../types/compass';
 import {PWAInstallButton} from './PWAControls';
@@ -41,6 +41,12 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [importError, setImportError] = useState('');
 
+  useEffect(() => {
+    setDisplayName(workspace.profile.displayName);
+    setLanguage(workspace.profile.language);
+    setTimezone(workspace.profile.timezone);
+  }, [workspace.userId, workspace.profile.displayName, workspace.profile.language, workspace.profile.timezone]);
+
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
     onUpdateWorkspace((prev) => ({
@@ -58,15 +64,27 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || file.size > 1.2 * 1024 * 1024) return;
+    if (!file || file.size > 4 * 1024 * 1024) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
+      if (typeof reader.result !== 'string') return;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 256;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.78);
         onUpdateWorkspace((prev) => ({
           ...prev,
-          profile: {...prev.profile, photoUrl: reader.result as string},
+          profile: {...prev.profile, photoUrl: compressed},
         }));
-      }
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   };

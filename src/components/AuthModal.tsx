@@ -15,6 +15,7 @@ import {formatFirebaseAuthError} from '../lib/firebaseWorkspace';
 interface AuthModalProps {
   initialMode: 'login' | 'signup';
   onClose: () => void;
+  onPrepareDisplayName?: (displayName: string) => void;
   onFirebaseAuthenticated: (user: FirebaseUser, preferredDisplayName?: string) => Promise<void>;
   onLaunchDemo: () => void;
 }
@@ -24,6 +25,7 @@ type AuthStep = 'login' | 'signup' | 'recover';
 export const AuthModal: React.FC<AuthModalProps> = ({
   initialMode,
   onClose,
+  onPrepareDisplayName,
   onFirebaseAuthenticated,
   onLaunchDemo,
 }) => {
@@ -82,6 +84,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     setSubmitting(true);
     try {
+      onPrepareDisplayName?.(cleanName);
       const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
       await updateProfile(cred.user, {displayName: cleanName});
       // Send verification email in background without blocking onboarding

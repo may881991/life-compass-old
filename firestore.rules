@@ -25,6 +25,8 @@ service cloud.firestore {
       return data.keys().hasAll(['userId', 'profile', 'birthProfile', 'vision'])
         && data.keys().hasOnly([
           'userId',
+          'email',
+          'createdAt',
           'profile',
           'birthProfile',
           'vision',
@@ -37,6 +39,8 @@ service cloud.firestore {
         && data.userId is string
         && data.userId == userId
         && data.userId == request.auth.uid
+        && (!('email' in data) || (data.email is string && data.email.size() <= 320))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
         && data.profile is map
         && data.birthProfile is map
         && data.vision is map
@@ -44,7 +48,7 @@ service cloud.firestore {
         && (!('worldMapPositions' in data) || data.worldMapPositions is map)
         && (!('cachedAstrologyInsight' in data) || data.cachedAstrologyInsight is map)
         && (!('schemaVersion' in data) || data.schemaVersion is number)
-        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+        && (!('updatedAt' in data) || data.updatedAt is timestamp || data.updatedAt is string);
     }
 
     function isValidGoal(data, userId, goalId) {
@@ -169,7 +173,7 @@ service cloud.firestore {
         && data.mood in ['Grounded', 'Inspired', 'Calm', 'Stretched', 'Reflective']
         && data.energy is number && data.energy >= 1 && data.energy <= 5
         && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
-        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64) || data.updatedAt is timestamp);
     }
 
     function isValidAIConversation(data, userId, conversationId) {
@@ -180,7 +184,7 @@ service cloud.firestore {
         && data.userId == request.auth.uid
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
         && data.messages is list && data.messages.size() <= 100
-        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64) || data.updatedAt is timestamp);
     }
 
     // -------------------------------------------------------------------------

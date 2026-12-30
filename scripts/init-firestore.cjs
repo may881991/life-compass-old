@@ -19,6 +19,8 @@ async function initializeDatabase() {
   // 1. Root User Document: users/{userId}
   await userRef.set({
     userId: USER_ID,
+    email: process.env.LIFE_COMPASS_EMAIL || 'alex@example.com',
+    createdAt: NOW_ISO,
     schemaVersion: 2,
     updatedAt: new Date(),
     profile: {

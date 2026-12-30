@@ -12,20 +12,31 @@ import {
   type DocumentReference,
   type Unsubscribe,
 } from 'firebase/firestore';
-import type {
-  AIConversation,
-  Goal,
-  Habit,
-  HabitLog,
-  JournalEntry,
-  Project,
-  Task,
-  UserWorkspace,
+import {
+  GOAL_CATEGORIES,
+  HABIT_CATEGORIES,
+  type AIConversation,
+  type Goal,
+  type GoalCategory,
+  type GoalHorizon,
+  type GoalStatus,
+  type Habit,
+  type HabitCategory,
+  type HabitLog,
+  type JournalEntry,
+  type JournalEntryType,
+  type MoodType,
+  type PriorityLevel,
+  type Project,
+  type Task,
+  type UserWorkspace,
 } from '../types/compass';
-import {db, handleFirestoreError, OperationType} from './firebase';
+import {auth, db, handleFirestoreError, OperationType} from './firebase';
 
-const MAX_PHOTO_DATA_URL_LENGTH = 200_000;
+const MAX_PHOTO_DATA_URL_LENGTH = 140_000;
+const MAX_VISION_IMAGE_DATA_URL_LENGTH = 140_000;
 const SCHEMA_VERSION = 2;
+const CLOUD_FETCH_TIMEOUT_MS = 10_000;
 
 export const FIRESTORE_COLLECTIONS = {
   users: 'users',
@@ -48,17 +59,37 @@ const COLLECTION_LIMITS = {
   aiConversations: 50,
 } as const;
 
-function stripUndefinedDeep<T>(value: T): T {
+const VALID_GOAL_CATEGORIES = new Set<string>(GOAL_CATEGORIES);
+const VALID_GOAL_HORIZONS = new Set<string>(['Yearly', 'Quarterly', 'Monthly', 'Weekly']);
+const VALID_PRIORITIES = new Set<string>(['High', 'Medium', 'Low']);
+const VALID_GOAL_STATUSES = new Set<string>([
+  'Not Started',
+  'In Progress',
+  'On Track',
+  'At Risk',
+  'Completed',
+]);
+const VALID_PROJECT_STATUSES = new Set<string>(['Active', 'Paused', 'Completed']);
+const VALID_HABIT_CATEGORIES = new Set<string>(HABIT_CATEGORIES);
+const VALID_JOURNAL_TYPES = new Set<string>([
+  'Daily',
+  'Gratitude',
+  'Weekly Review',
+  'Monthly Reflection',
+]);
+const VALID_MOODS = new Set<string>(['Grounded', 'Inspired', 'Calm', 'Stretched', 'Reflective']);
+
+function stripNullishDeep<T>(value: T): T {
   if (Array.isArray(value)) {
     return value
-      .filter((item) => item !== undefined)
-      .map((item) => stripUndefinedDeep(item)) as unknown as T;
+      .filter((item) => item !== undefined && item !== null)
+      .map((item) => stripNullishDeep(item)) as unknown as T;
   }
   if (value !== null && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-      if (val !== undefined) {
-        out[key] = stripUndefinedDeep(val);
+      if (val !== undefined && val !== null) {
+        out[key] = stripNullishDeep(val);
       }
     }
     return out as T;
@@ -66,15 +97,28 @@ function stripUndefinedDeep<T>(value: T): T {
   return value;
 }
 
-function clampString(value: string | undefined, max: number, fallback = ''): string {
-  const s = (value ?? fallback).trim();
+function clampString(value: string | undefined | null, max: number, fallback = ''): string {
+  const s = String(value ?? fallback).trim();
   if (!s && fallback) return fallback;
   return s.length > max ? s.slice(0, max) : s;
 }
 
+function sanitizeOptionalString(value: string | undefined | null, max: number): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  const s = String(value).trim();
+  if (!s) return undefined;
+  return s.length > max ? s.slice(0, max) : s;
+}
+
 function sanitizeDocId(raw: string): string {
-  const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  const cleaned = String(raw || '')
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .slice(0, 128);
   return cleaned || `doc_${Date.now()}`;
+}
+
+function pickEnum<T extends string>(val: unknown, allowed: Set<string>, fallback: T): T {
+  return typeof val === 'string' && allowed.has(val) ? (val as T) : fallback;
 }
 
 export function getHabitLogDocId(log: Pick<HabitLog, 'habitId' | 'date'>): string {
@@ -82,80 +126,150 @@ export function getHabitLogDocId(log: Pick<HabitLog, 'habitId' | 'date'>): strin
 }
 
 /**
- * Recursively strips `undefined` values and enforces blueprint boundary constraints
- * so outgoing mutations always match `firebase-blueprint.json` and `firestore.rules`.
+ * Recursively strips null/undefined values and enforces every blueprint & security-rule
+ * constraint so outgoing mutations always pass `firestore.rules` cleanly.
  */
 export function sanitizeWorkspaceForFirestore(ws: UserWorkspace): UserWorkspace {
   const safePhoto =
     ws.profile.photoUrl && ws.profile.photoUrl.length > MAX_PHOTO_DATA_URL_LENGTH
       ? ''
-      : ws.profile.photoUrl;
+      : ws.profile.photoUrl || '';
+
+  const safeVisionBoard = (ws.vision?.visionBoard || []).slice(0, 24).map((item) => {
+    const safeImage =
+      item.imageUrl &&
+      item.imageUrl.startsWith('data:') &&
+      item.imageUrl.length > MAX_VISION_IMAGE_DATA_URL_LENGTH
+        ? undefined
+        : sanitizeOptionalString(item.imageUrl, MAX_VISION_IMAGE_DATA_URL_LENGTH);
+
+    return {
+      id: sanitizeDocId(item.id),
+      title: clampString(item.title, 160, 'Vision Anchor'),
+      caption: clampString(item.caption, 400),
+      category: pickEnum<GoalCategory>(item.category, VALID_GOAL_CATEGORIES, 'Personal Development'),
+      imageUrl: safeImage,
+    };
+  });
+
+  // Deduplicate habitLogs by deterministic ID and keep only valid YYYY-MM-DD dates
+  const dedupedLogs = new Map<string, HabitLog>();
+  for (const rawLog of ws.habitLogs || []) {
+    const habitId = sanitizeDocId(rawLog.habitId);
+    const date = clampString(rawLog.date, 10);
+    if (!habitId || date.length !== 10) continue;
+    dedupedLogs.set(`${habitId}_${date}`, {
+      habitId,
+      date,
+      completed: Boolean(rawLog.completed),
+    });
+  }
 
   const normalized: UserWorkspace = {
     ...ws,
+    userId: sanitizeDocId(ws.userId),
+    email: sanitizeOptionalString(ws.email, 320),
+    createdAt: sanitizeOptionalString(ws.createdAt, 64),
     profile: {
       ...ws.profile,
       displayName: clampString(ws.profile.displayName, 120, 'Explorer'),
       photoUrl: safePhoto,
     },
-    goals: ws.goals.slice(0, COLLECTION_LIMITS.goals).map((g) => ({
+    vision: {
+      visionStatement: clampString(ws.vision?.visionStatement, 2000),
+      missionStatement: clampString(ws.vision?.missionStatement, 2000),
+      coreValues: (ws.vision?.coreValues || [])
+        .map((v) => clampString(v, 80))
+        .filter(Boolean)
+        .slice(0, 12),
+      dailyIntention: clampString(ws.vision?.dailyIntention, 500),
+      visionBoard: safeVisionBoard,
+    },
+    goals: (ws.goals || []).slice(0, COLLECTION_LIMITS.goals).map((g) => ({
       ...g,
       id: sanitizeDocId(g.id),
       title: clampString(g.title, 240, 'Untitled Goal'),
       description: clampString(g.description, 2000),
+      category: pickEnum<GoalCategory>(g.category, VALID_GOAL_CATEGORIES, 'Business'),
+      horizon: pickEnum<GoalHorizon>(g.horizon, VALID_GOAL_HORIZONS, 'Yearly'),
       targetDate: clampString(g.targetDate, 32),
-      progress: Math.max(0, Math.min(100, Number(g.progress) || 0)),
+      priority: pickEnum<PriorityLevel>(g.priority, VALID_PRIORITIES, 'Medium'),
+      status: pickEnum<GoalStatus>(g.status, VALID_GOAL_STATUSES, 'In Progress'),
+      progress: Math.max(0, Math.min(100, Math.round(Number(g.progress) || 0))),
       successCriteria: (g.successCriteria || []).slice(0, 50),
+      createdAt: clampString(g.createdAt, 64, new Date().toISOString()),
     })),
-    projects: ws.projects.slice(0, COLLECTION_LIMITS.projects).map((p) => ({
+    projects: (ws.projects || []).slice(0, COLLECTION_LIMITS.projects).map((p) => ({
       ...p,
       id: sanitizeDocId(p.id),
       goalId: p.goalId ? sanitizeDocId(p.goalId) : undefined,
       title: clampString(p.title, 240, 'Untitled Project'),
       description: clampString(p.description, 2000),
-      targetDate: p.targetDate ? clampString(p.targetDate, 32) : undefined,
+      status: pickEnum<'Active' | 'Paused' | 'Completed'>(
+        p.status,
+        VALID_PROJECT_STATUSES,
+        'Active'
+      ),
+      targetDate: sanitizeOptionalString(p.targetDate, 32),
       milestones: (p.milestones || []).slice(0, 100),
       notes: clampString(p.notes, 5000),
+      createdAt: clampString(p.createdAt, 64, new Date().toISOString()),
     })),
-    tasks: ws.tasks.slice(0, COLLECTION_LIMITS.tasks).map((t) => ({
+    tasks: (ws.tasks || []).slice(0, COLLECTION_LIMITS.tasks).map((t) => ({
       ...t,
       id: sanitizeDocId(t.id),
       title: clampString(t.title, 300, 'Untitled Action'),
-      description: t.description ? clampString(t.description, 2000) : undefined,
+      description: sanitizeOptionalString(t.description, 2000),
       goalId: t.goalId ? sanitizeDocId(t.goalId) : undefined,
       projectId: t.projectId ? sanitizeDocId(t.projectId) : undefined,
-      dueDate: t.dueDate ? clampString(t.dueDate, 32) : undefined,
-      effortMinutes: Math.max(0, Math.min(1440, Number(t.effortMinutes) || 0)),
+      dueDate: sanitizeOptionalString(t.dueDate, 32),
+      priority: pickEnum<PriorityLevel>(t.priority, VALID_PRIORITIES, 'Medium'),
+      effortMinutes: Math.max(0, Math.min(1440, Math.round(Number(t.effortMinutes) || 0))),
+      completed: Boolean(t.completed),
+      isTopPriority: Boolean(t.isTopPriority),
+      isOneStep: Boolean(t.isOneStep),
+      dependsOnTaskId: t.dependsOnTaskId ? sanitizeDocId(t.dependsOnTaskId) : undefined,
+      sourceNodeId: t.sourceNodeId ? sanitizeDocId(t.sourceNodeId) : undefined,
+      completedAt: sanitizeOptionalString(t.completedAt, 64),
+      createdAt: clampString(t.createdAt, 64, new Date().toISOString()),
     })),
-    habits: ws.habits.slice(0, COLLECTION_LIMITS.habits).map((h) => ({
+    habits: (ws.habits || []).slice(0, COLLECTION_LIMITS.habits).map((h) => ({
       ...h,
       id: sanitizeDocId(h.id),
       name: clampString(h.name, 200, 'Daily Ritual'),
-      targetDaysPerWeek: Math.max(1, Math.min(7, Number(h.targetDaysPerWeek) || 5)),
-      reminderTime: h.reminderTime ? clampString(h.reminderTime, 16) : undefined,
+      category: pickEnum<HabitCategory>(h.category, VALID_HABIT_CATEGORIES, 'Mindfulness'),
+      targetDaysPerWeek: Math.max(1, Math.min(7, Math.round(Number(h.targetDaysPerWeek) || 5))),
+      reminderTime: sanitizeOptionalString(h.reminderTime, 16),
+      createdAt: clampString(h.createdAt, 64, new Date().toISOString()),
     })),
-    habitLogs: ws.habitLogs.slice(0, COLLECTION_LIMITS.habitLogs).map((l) => ({
-      habitId: sanitizeDocId(l.habitId),
-      date: clampString(l.date, 10),
-      completed: Boolean(l.completed),
-    })),
-    journalEntries: ws.journalEntries.slice(0, COLLECTION_LIMITS.journalEntries).map((j) => ({
-      ...j,
-      id: sanitizeDocId(j.id),
-      title: clampString(j.title, 240, 'Daily Reflection'),
-      content: clampString(j.content, 20000),
-      gratitude: (j.gratitude || []).slice(0, 20),
-      energy: (Math.max(1, Math.min(5, Number(j.energy) || 3)) as 1 | 2 | 3 | 4 | 5),
-    })),
-    aiConversations: ws.aiConversations.slice(0, COLLECTION_LIMITS.aiConversations).map((c) => ({
-      ...c,
-      id: sanitizeDocId(c.id),
-      title: clampString(c.title, 240, 'Coaching Session'),
-      messages: (c.messages || []).slice(-100),
-    })),
+    habitLogs: Array.from(dedupedLogs.values()).slice(0, COLLECTION_LIMITS.habitLogs),
+    journalEntries: (ws.journalEntries || [])
+      .slice(0, COLLECTION_LIMITS.journalEntries)
+      .map((j) => ({
+        ...j,
+        id: sanitizeDocId(j.id),
+        date: clampString(j.date, 32, new Date().toISOString().slice(0, 10)),
+        type: pickEnum<JournalEntryType>(j.type, VALID_JOURNAL_TYPES, 'Daily'),
+        title: clampString(j.title, 240, 'Daily Reflection'),
+        content: clampString(j.content, 20000),
+        gratitude: (j.gratitude || []).map((g) => clampString(g, 300)).filter(Boolean).slice(0, 20),
+        mood: pickEnum<MoodType>(j.mood, VALID_MOODS, 'Grounded'),
+        energy: Math.max(1, Math.min(5, Math.round(Number(j.energy) || 3))) as 1 | 2 | 3 | 4 | 5,
+        createdAt: clampString(j.createdAt, 64, new Date().toISOString()),
+        updatedAt: clampString(j.updatedAt, 64, new Date().toISOString()),
+      })),
+    aiConversations: (ws.aiConversations || [])
+      .slice(0, COLLECTION_LIMITS.aiConversations)
+      .map((c) => ({
+        ...c,
+        id: sanitizeDocId(c.id),
+        title: clampString(c.title, 240, 'Coaching Session'),
+        messages: (c.messages || []).slice(-100),
+        updatedAt: clampString(c.updatedAt, 64, new Date().toISOString()),
+      })),
   };
 
-  return stripUndefinedDeep(normalized);
+  return stripNullishDeep(normalized);
 }
 
 export function serializeWorkspaceHash(ws: UserWorkspace): string {
@@ -163,8 +277,10 @@ export function serializeWorkspaceHash(ws: UserWorkspace): string {
 }
 
 function buildRootDocPayload(ws: UserWorkspace): Record<string, unknown> {
-  return stripUndefinedDeep({
+  return stripNullishDeep({
     userId: ws.userId,
+    email: ws.email,
+    createdAt: ws.createdAt,
     profile: ws.profile,
     birthProfile: ws.birthProfile,
     vision: ws.vision,
@@ -176,7 +292,7 @@ function buildRootDocPayload(ws: UserWorkspace): Record<string, unknown> {
 }
 
 function buildGoalDocPayload(userId: string, goal: Goal): Record<string, unknown> {
-  return stripUndefinedDeep({
+  return stripNullishDeep({
     id: goal.id,
     userId,
     title: goal.title,
@@ -193,7 +309,7 @@ function buildGoalDocPayload(userId: string, goal: Goal): Record<string, unknown
 }
 
 function buildProjectDocPayload(userId: string, project: Project): Record<string, unknown> {
-  return stripUndefinedDeep({
+  return stripNullishDeep({
     id: project.id,
     userId,
     goalId: project.goalId,
@@ -208,7 +324,7 @@ function buildProjectDocPayload(userId: string, project: Project): Record<string
 }
 
 function buildTaskDocPayload(userId: string, task: Task): Record<string, unknown> {
-  return stripUndefinedDeep({
+  return stripNullishDeep({
     id: task.id,
     userId,
     title: task.title,
@@ -229,7 +345,7 @@ function buildTaskDocPayload(userId: string, task: Task): Record<string, unknown
 }
 
 function buildHabitDocPayload(userId: string, habit: Habit): Record<string, unknown> {
-  return stripUndefinedDeep({
+  return stripNullishDeep({
     id: habit.id,
     userId,
     name: habit.name,
@@ -250,7 +366,7 @@ function buildHabitLogDocPayload(userId: string, log: HabitLog): Record<string, 
 }
 
 function buildJournalDocPayload(userId: string, entry: JournalEntry): Record<string, unknown> {
-  return stripUndefinedDeep({
+  return stripNullishDeep({
     id: entry.id,
     userId,
     date: entry.date,
@@ -269,7 +385,7 @@ function buildConversationDocPayload(
   userId: string,
   conv: AIConversation
 ): Record<string, unknown> {
-  return stripUndefinedDeep({
+  return stripNullishDeep({
     id: conv.id,
     userId,
     title: conv.title,
@@ -283,11 +399,11 @@ function parseGoalDoc(docId: string, data: DocumentData): Goal {
     id: String(data.id || docId),
     title: String(data.title || 'Untitled Goal'),
     description: String(data.description || ''),
-    category: data.category || 'Business',
-    horizon: data.horizon || 'Yearly',
+    category: pickEnum<GoalCategory>(data.category, VALID_GOAL_CATEGORIES, 'Business'),
+    horizon: pickEnum<GoalHorizon>(data.horizon, VALID_GOAL_HORIZONS, 'Yearly'),
     targetDate: String(data.targetDate || ''),
-    priority: data.priority || 'Medium',
-    status: data.status || 'In Progress',
+    priority: pickEnum<PriorityLevel>(data.priority, VALID_PRIORITIES, 'Medium'),
+    status: pickEnum<GoalStatus>(data.status, VALID_GOAL_STATUSES, 'In Progress'),
     progress: Number(data.progress || 0),
     successCriteria: Array.isArray(data.successCriteria) ? data.successCriteria : [],
     createdAt: String(data.createdAt || ''),
@@ -300,7 +416,11 @@ function parseProjectDoc(docId: string, data: DocumentData): Project {
     goalId: data.goalId ? String(data.goalId) : undefined,
     title: String(data.title || 'Untitled Project'),
     description: String(data.description || ''),
-    status: data.status || 'Active',
+    status: pickEnum<'Active' | 'Paused' | 'Completed'>(
+      data.status,
+      VALID_PROJECT_STATUSES,
+      'Active'
+    ),
     targetDate: data.targetDate ? String(data.targetDate) : undefined,
     milestones: Array.isArray(data.milestones) ? data.milestones : [],
     notes: String(data.notes || ''),
@@ -316,7 +436,7 @@ function parseTaskDoc(docId: string, data: DocumentData): Task {
     goalId: data.goalId ? String(data.goalId) : undefined,
     projectId: data.projectId ? String(data.projectId) : undefined,
     dueDate: data.dueDate ? String(data.dueDate) : undefined,
-    priority: data.priority || 'Medium',
+    priority: pickEnum<PriorityLevel>(data.priority, VALID_PRIORITIES, 'Medium'),
     effortMinutes: Number(data.effortMinutes ?? 30),
     completed: Boolean(data.completed),
     isTopPriority: Boolean(data.isTopPriority),
@@ -332,7 +452,7 @@ function parseHabitDoc(docId: string, data: DocumentData): Habit {
   return {
     id: String(data.id || docId),
     name: String(data.name || 'Daily Ritual'),
-    category: data.category || 'Mindfulness',
+    category: pickEnum<HabitCategory>(data.category, VALID_HABIT_CATEGORIES, 'Mindfulness'),
     targetDaysPerWeek: Number(data.targetDaysPerWeek ?? 5),
     reminderTime: data.reminderTime ? String(data.reminderTime) : undefined,
     createdAt: String(data.createdAt || ''),
@@ -351,14 +471,14 @@ function parseJournalDoc(docId: string, data: DocumentData): JournalEntry {
   return {
     id: String(data.id || docId),
     date: String(data.date || ''),
-    type: data.type || 'Daily',
+    type: pickEnum<JournalEntryType>(data.type, VALID_JOURNAL_TYPES, 'Daily'),
     title: String(data.title || 'Daily Reflection'),
     content: String(data.content || ''),
     gratitude: Array.isArray(data.gratitude) ? data.gratitude : [],
-    mood: data.mood || 'Grounded',
-    energy: (Number(data.energy) || 3) as 1 | 2 | 3 | 4 | 5,
+    mood: pickEnum<MoodType>(data.mood, VALID_MOODS, 'Grounded'),
+    energy: (Math.max(1, Math.min(5, Number(data.energy) || 3))) as 1 | 2 | 3 | 4 | 5,
     createdAt: String(data.createdAt || ''),
-    updatedAt: String(data.updatedAt || ''),
+    updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : '',
   };
 }
 
@@ -367,15 +487,15 @@ function parseConversationDoc(docId: string, data: DocumentData): AIConversation
     id: String(data.id || docId),
     title: String(data.title || 'Coaching Session'),
     messages: Array.isArray(data.messages) ? data.messages : [],
-    updatedAt: String(data.updatedAt || ''),
+    updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : '',
   };
 }
 
 type BatchOp =
-  | {type: 'set'; ref: DocumentReference; data: Record<string, unknown>}
-  | {type: 'delete'; ref: DocumentReference};
+  | {type: 'set'; ref: DocumentReference; data: Record<string, unknown>; path: string}
+  | {type: 'delete'; ref: DocumentReference; path: string};
 
-async function commitBatchOperations(ops: BatchOp[], path: string): Promise<void> {
+async function commitBatchOperations(ops: BatchOp[], fallbackPath: string): Promise<void> {
   if (ops.length === 0) return;
   const CHUNK_SIZE = 400;
   try {
@@ -392,30 +512,37 @@ async function commitBatchOperations(ops: BatchOp[], path: string): Promise<void
       await batch.commit();
     }
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    const affectedPaths = Array.from(new Set(ops.map((o) => o.path))).slice(0, 5).join(', ');
+    handleFirestoreError(error, OperationType.WRITE, affectedPaths || fallbackPath);
   }
 }
 
+export type CloudFetchResult =
+  | {status: 'found'; workspace: UserWorkspace}
+  | {status: 'not_found'};
+
 /**
  * Loads the user's normalized root document and all 7 subcollections in parallel.
- * Includes backward-compatible migration if a legacy single-document `workspace` exists.
+ * Distinguishes `not_found` from network/permission errors so callers never overwrite
+ * existing cloud workspaces with blank defaults when a read fails.
  */
-export async function fetchUserWorkspaceFromCloud(uid: string): Promise<UserWorkspace | null> {
+export async function fetchUserWorkspaceFromCloud(uid: string): Promise<CloudFetchResult> {
   const rootPath = `users/${uid}`;
+  let timeoutHandle: number | null = null;
   try {
     const timeoutPromise = new Promise<never>((_, reject) => {
-      window.setTimeout(() => {
+      timeoutHandle = window.setTimeout(() => {
         reject(
           new Error(
             'Cloud Firestore timed out. Ensure Firestore Database is created in Firebase Console.'
           )
         );
-      }, 4500);
+      }, CLOUD_FETCH_TIMEOUT_MS);
     });
 
-    const loadAll = async (): Promise<UserWorkspace | null> => {
+    const loadAll = async (): Promise<CloudFetchResult> => {
       const rootSnap = await getDoc(doc(db, FIRESTORE_COLLECTIONS.users, uid));
-      if (!rootSnap.exists()) return null;
+      if (!rootSnap.exists()) return {status: 'not_found'};
 
       const rootData = rootSnap.data();
 
@@ -423,11 +550,11 @@ export async function fetchUserWorkspaceFromCloud(uid: string): Promise<UserWork
       if (!rootData.profile && rootData.workspace) {
         const legacyWs = sanitizeWorkspaceForFirestore(rootData.workspace as UserWorkspace);
         void saveUserWorkspaceToCloud(legacyWs, null).catch(() => undefined);
-        return legacyWs;
+        return {status: 'found', workspace: legacyWs};
       }
 
       if (!rootData.profile || !rootData.birthProfile || !rootData.vision) {
-        return null;
+        return {status: 'not_found'};
       }
 
       const [
@@ -461,38 +588,47 @@ export async function fetchUserWorkspaceFromCloud(uid: string): Promise<UserWork
       ]);
 
       return {
-        userId: uid,
-        profile: rootData.profile,
-        birthProfile: rootData.birthProfile,
-        vision: rootData.vision,
-        mindMap: rootData.mindMap || {nodes: [], edges: []},
-        worldMapPositions: rootData.worldMapPositions || undefined,
-        cachedAstrologyInsight: rootData.cachedAstrologyInsight || undefined,
-        goals: goalsSnap.docs
-          .map((d) => parseGoalDoc(d.id, d.data()))
-          .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
-        projects: projectsSnap.docs
-          .map((d) => parseProjectDoc(d.id, d.data()))
-          .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')),
-        tasks: tasksSnap.docs
-          .map((d) => parseTaskDoc(d.id, d.data()))
-          .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
-        habits: habitsSnap.docs
-          .map((d) => parseHabitDoc(d.id, d.data()))
-          .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')),
-        habitLogs: habitLogsSnap.docs.map((d) => parseHabitLogDoc(d.data())),
-        journalEntries: journalSnap.docs
-          .map((d) => parseJournalDoc(d.id, d.data()))
-          .sort((a, b) => (b.date || '').localeCompare(a.date || '')),
-        aiConversations: convSnap.docs
-          .map((d) => parseConversationDoc(d.id, d.data()))
-          .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')),
+        status: 'found',
+        workspace: {
+          userId: uid,
+          email: typeof rootData.email === 'string' ? rootData.email : undefined,
+          createdAt: typeof rootData.createdAt === 'string' ? rootData.createdAt : undefined,
+          profile: rootData.profile,
+          birthProfile: rootData.birthProfile,
+          vision: rootData.vision,
+          mindMap: rootData.mindMap || {nodes: [], edges: []},
+          worldMapPositions: rootData.worldMapPositions || undefined,
+          cachedAstrologyInsight: rootData.cachedAstrologyInsight || undefined,
+          goals: goalsSnap.docs
+            .map((d) => parseGoalDoc(d.id, d.data()))
+            .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
+          projects: projectsSnap.docs
+            .map((d) => parseProjectDoc(d.id, d.data()))
+            .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')),
+          tasks: tasksSnap.docs
+            .map((d) => parseTaskDoc(d.id, d.data()))
+            .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || '')),
+          habits: habitsSnap.docs
+            .map((d) => parseHabitDoc(d.id, d.data()))
+            .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '')),
+          habitLogs: habitLogsSnap.docs.map((d) => parseHabitLogDoc(d.data())),
+          journalEntries: journalSnap.docs
+            .map((d) => parseJournalDoc(d.id, d.data()))
+            .sort((a, b) => (b.date || '').localeCompare(a.date || '')),
+          aiConversations: convSnap.docs
+            .map((d) => parseConversationDoc(d.id, d.data()))
+            .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || '')),
+        },
       };
     };
 
     return await Promise.race([loadAll(), timeoutPromise]);
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, rootPath);
+  } finally {
+    if (timeoutHandle !== null) {
+      window.clearTimeout(timeoutHandle);
+    }
   }
 }
 
@@ -507,6 +643,14 @@ export async function saveUserWorkspaceToCloud(
   const next = sanitizeWorkspaceForFirestore(nextRaw);
   const prev = prevRaw ? sanitizeWorkspaceForFirestore(prevRaw) : null;
   const uid = next.userId;
+
+  // Guard against writing when auth user does not match workspace owner
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    throw new Error(
+      `Skipped Firestore save: authenticated user (${auth.currentUser?.uid || 'none'}) does not match workspace owner (${uid}).`
+    );
+  }
+
   const ops: BatchOp[] = [];
 
   // 1. Root document diff (`users/{uid}`)
@@ -517,6 +661,7 @@ export async function saveUserWorkspaceToCloud(
       type: 'set',
       ref: doc(db, 'users', uid),
       data: {...nextRoot, updatedAt: serverTimestamp()},
+      path: `users/${uid}`,
     });
   }
 
@@ -540,6 +685,7 @@ export async function saveUserWorkspaceToCloud(
     const nextIds = new Set<string>();
     for (const item of nextItems) {
       const id = getId(item);
+      if (nextIds.has(id)) continue;
       nextIds.add(id);
       const payload = buildPayload(item);
       const serialized = JSON.stringify(payload);
@@ -548,6 +694,7 @@ export async function saveUserWorkspaceToCloud(
           type: 'set',
           ref: doc(db, 'users', uid, subcollection, id),
           data: includeServerTimestamp ? {...payload, updatedAt: serverTimestamp()} : payload,
+          path: `users/${uid}/${subcollection}/${id}`,
         });
       }
     }
@@ -558,6 +705,7 @@ export async function saveUserWorkspaceToCloud(
           ops.push({
             type: 'delete',
             ref: doc(db, 'users', uid, subcollection, id),
+            path: `users/${uid}/${subcollection}/${id}`,
           });
         }
       }
@@ -625,13 +773,14 @@ export async function saveUserWorkspaceToCloud(
 }
 
 /**
- * Live real-time listener across `users/{uid}` and its core subcollections (`goals`, `projects`, `tasks`).
- * Keeps multi-device edits synchronized while keeping listener reads tightly bounded.
+ * Live real-time listener across `users/{uid}` and all 7 subcollections.
+ * Guards against clobbering local edits while a local save is queued or in-flight.
  */
 export function subscribeUserWorkspace(
   uid: string,
   onPatch: (updater: (prev: UserWorkspace) => UserWorkspace) => void,
-  onPermissionOrSyncError: (message: string) => void
+  onPermissionOrSyncError: (message: string) => void,
+  shouldIgnoreIncoming?: () => boolean
 ): Unsubscribe {
   const handleErr = (path: string, op: OperationType) => (error: unknown) => {
     try {
@@ -643,15 +792,29 @@ export function subscribeUserWorkspace(
     }
   };
 
+  const safeApply = (
+    hasPendingWrites: boolean,
+    updater: (prev: UserWorkspace) => UserWorkspace
+  ) => {
+    if (hasPendingWrites || shouldIgnoreIncoming?.()) return;
+    onPatch(updater);
+  };
+
   const unsubRoot = onSnapshot(
     doc(db, 'users', uid),
     (snap) => {
       if (!snap.exists()) return;
       const data = snap.data();
       if (!data.profile || !data.birthProfile || !data.vision) return;
-      onPatch((prev) => ({
+      safeApply(snap.metadata.hasPendingWrites, (prev) => ({
         ...prev,
-        profile: data.profile,
+        email: typeof data.email === 'string' ? data.email : prev.email,
+        createdAt: typeof data.createdAt === 'string' ? data.createdAt : prev.createdAt,
+        profile: {
+          ...data.profile,
+          onboardingCompleted:
+            prev.profile.onboardingCompleted || Boolean(data.profile.onboardingCompleted),
+        },
         birthProfile: data.birthProfile,
         vision: data.vision,
         mindMap: data.mindMap || prev.mindMap,
@@ -668,7 +831,7 @@ export function subscribeUserWorkspace(
       const goals = snap.docs
         .map((d) => parseGoalDoc(d.id, d.data()))
         .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-      onPatch((prev) => ({...prev, goals}));
+      safeApply(snap.metadata.hasPendingWrites, (prev) => ({...prev, goals}));
     },
     handleErr(`users/${uid}/goals`, OperationType.LIST)
   );
@@ -679,7 +842,7 @@ export function subscribeUserWorkspace(
       const projects = snap.docs
         .map((d) => parseProjectDoc(d.id, d.data()))
         .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
-      onPatch((prev) => ({...prev, projects}));
+      safeApply(snap.metadata.hasPendingWrites, (prev) => ({...prev, projects}));
     },
     handleErr(`users/${uid}/projects`, OperationType.LIST)
   );
@@ -690,9 +853,54 @@ export function subscribeUserWorkspace(
       const tasks = snap.docs
         .map((d) => parseTaskDoc(d.id, d.data()))
         .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
-      onPatch((prev) => ({...prev, tasks}));
+      safeApply(snap.metadata.hasPendingWrites, (prev) => ({...prev, tasks}));
     },
     handleErr(`users/${uid}/tasks`, OperationType.LIST)
+  );
+
+  const unsubHabits = onSnapshot(
+    query(collection(db, 'users', uid, 'habits'), limit(COLLECTION_LIMITS.habits)),
+    (snap) => {
+      const habits = snap.docs
+        .map((d) => parseHabitDoc(d.id, d.data()))
+        .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
+      safeApply(snap.metadata.hasPendingWrites, (prev) => ({...prev, habits}));
+    },
+    handleErr(`users/${uid}/habits`, OperationType.LIST)
+  );
+
+  const unsubHabitLogs = onSnapshot(
+    query(collection(db, 'users', uid, 'habitLogs'), limit(COLLECTION_LIMITS.habitLogs)),
+    (snap) => {
+      const habitLogs = snap.docs.map((d) => parseHabitLogDoc(d.data()));
+      safeApply(snap.metadata.hasPendingWrites, (prev) => ({...prev, habitLogs}));
+    },
+    handleErr(`users/${uid}/habitLogs`, OperationType.LIST)
+  );
+
+  const unsubJournal = onSnapshot(
+    query(collection(db, 'users', uid, 'journalEntries'), limit(COLLECTION_LIMITS.journalEntries)),
+    (snap) => {
+      const journalEntries = snap.docs
+        .map((d) => parseJournalDoc(d.id, d.data()))
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      safeApply(snap.metadata.hasPendingWrites, (prev) => ({...prev, journalEntries}));
+    },
+    handleErr(`users/${uid}/journalEntries`, OperationType.LIST)
+  );
+
+  const unsubConversations = onSnapshot(
+    query(
+      collection(db, 'users', uid, 'aiConversations'),
+      limit(COLLECTION_LIMITS.aiConversations)
+    ),
+    (snap) => {
+      const aiConversations = snap.docs
+        .map((d) => parseConversationDoc(d.id, d.data()))
+        .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+      safeApply(snap.metadata.hasPendingWrites, (prev) => ({...prev, aiConversations}));
+    },
+    handleErr(`users/${uid}/aiConversations`, OperationType.LIST)
   );
 
   return () => {
@@ -700,6 +908,10 @@ export function subscribeUserWorkspace(
     unsubGoals();
     unsubProjects();
     unsubTasks();
+    unsubHabits();
+    unsubHabitLogs();
+    unsubJournal();
+    unsubConversations();
   };
 }
 
@@ -727,10 +939,10 @@ export async function deleteUserWorkspaceFromCloud(uid: string): Promise<void> {
     );
     snapshots.forEach((snap) => {
       snap.docs.forEach((d) => {
-        ops.push({type: 'delete', ref: d.ref});
+        ops.push({type: 'delete', ref: d.ref, path: d.ref.path});
       });
     });
-    ops.push({type: 'delete', ref: doc(db, 'users', uid)});
+    ops.push({type: 'delete', ref: doc(db, 'users', uid), path: rootPath});
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, rootPath);
   }
@@ -777,14 +989,23 @@ export function formatFirebaseAuthError(err: unknown): string {
 }
 
 export function formatFirestoreUserNotice(rawMessage: string): string {
+  let detailPath = '';
+  try {
+    const parsed = JSON.parse(rawMessage) as {path?: string; error?: string};
+    if (parsed.path) detailPath = ` (${parsed.path})`;
+  } catch {
+    // Raw message is plain text
+  }
+
   if (rawMessage.includes('Quota exceeded')) {
     return 'Firestore daily quota reached. Changes remain saved locally and will sync once quota resets.';
   }
   if (
     rawMessage.includes('Missing or insufficient permissions') ||
-    rawMessage.includes('permission-denied')
+    rawMessage.includes('permission-denied') ||
+    rawMessage.includes('PERMISSION_DENIED')
   ) {
-    return 'Firestore rules blocked cloud sync for your collections. Publish firestore.rules to life-compass-6b66a to enable live cloud sync.';
+    return `Firestore security rules blocked saving${detailPath}. Copy the latest firestore.rules from this project into Firebase Console → Firestore Database → Rules and click Publish, then click Retry Sync.`;
   }
   if (
     rawMessage.includes('NOT_FOUND') ||
@@ -793,7 +1014,10 @@ export function formatFirestoreUserNotice(rawMessage: string): string {
     rawMessage.includes('client is offline') ||
     rawMessage.includes('ACCESS_DENIED')
   ) {
-    return 'Create the Cloud Firestore database in Firebase Console for life-compass-6b66a and publish firestore.rules to enable live cloud sync. Your data is safely saved locally in the meantime.';
+    return 'Could not reach Cloud Firestore for life-compass-6b66a. Verify your Firestore Database is created and firestore.rules is published, then click Retry Sync.';
   }
-  return 'Cloud sync paused. Your changes are still saved locally on this device.';
+  if (rawMessage.includes('exceeds the maximum allowed size')) {
+    return 'An uploaded image exceeded Firestore document limits. Try a smaller image and click Retry Sync.';
+  }
+  return `Cloud sync paused${detailPath}. Changes are saved on this device—click Retry Sync to push to Firestore.`;
 }

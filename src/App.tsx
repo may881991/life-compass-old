@@ -15,6 +15,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  RefreshCw,
   Settings,
   Sparkles,
   Sun,
@@ -59,7 +60,7 @@ import {SettingsModule} from './components/SettingsModule';
 import {OfflineIndicator, PWAInstallButton} from './components/PWAControls';
 
 const DEMO_USER_ID = 'usr_demo_elena';
-const CLOUD_SAVE_DEBOUNCE_MS = 1200;
+const CLOUD_SAVE_DEBOUNCE_MS = 450;
 
 const NAV_ITEMS: Array<{
   id: NavSection;
@@ -113,11 +114,20 @@ export default function App() {
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup' | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [cloudNotice, setCloudNotice] = useState<string | null>(null);
+  const [retryingSync, setRetryingSync] = useState(false);
 
   const lastSyncedHashRef = useRef<string>('');
   const lastSyncedWorkspaceRef = useRef<UserWorkspace | null>(null);
   const pendingSaveTimerRef = useRef<number | null>(null);
   const pendingWorkspaceRef = useRef<UserWorkspace | null>(null);
+  const latestWorkspaceRef = useRef<UserWorkspace | null>(null);
+  const isSavingToCloudRef = useRef<boolean>(false);
+  const writeQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const inFlightHydrationRef = useRef<{uid: string; promise: Promise<void>} | null>(null);
+  const hydratedUidRef = useRef<string | null>(null);
+  const pendingDisplayNameRef = useRef<string | undefined>(undefined);
+
+  latestWorkspaceRef.current = workspace;
 
   const todayISO = formatISODate(new Date());
   const headerSky = useMemo(() => computeCurrentSky(new Date()), [todayISO]);
@@ -130,18 +140,36 @@ export default function App() {
     pendingWorkspaceRef.current = null;
   }, []);
 
-  const persistWorkspaceToCloudNow = useCallback(async (ws: UserWorkspace) => {
-    const hash = serializeWorkspaceHash(ws);
-    if (hash === lastSyncedHashRef.current) return;
-    try {
-      await saveUserWorkspaceToCloud(ws, lastSyncedWorkspaceRef.current);
-      lastSyncedHashRef.current = hash;
-      lastSyncedWorkspaceRef.current = ws;
-      setCloudNotice(null);
-    } catch (err) {
-      setCloudNotice(formatFirestoreUserNotice(err instanceof Error ? err.message : String(err)));
-    }
-  }, []);
+  const persistWorkspaceToCloudNow = useCallback(
+    async (ws: UserWorkspace, forceFullWrite = false) => {
+      const runSave = async () => {
+        const hash = serializeWorkspaceHash(ws);
+        if (!forceFullWrite && hash === lastSyncedHashRef.current) return;
+        isSavingToCloudRef.current = true;
+        try {
+          await saveUserWorkspaceToCloud(
+            ws,
+            forceFullWrite ? null : lastSyncedWorkspaceRef.current
+          );
+          lastSyncedHashRef.current = hash;
+          lastSyncedWorkspaceRef.current = ws;
+          setCloudNotice(null);
+        } catch (err) {
+          setCloudNotice(
+            formatFirestoreUserNotice(err instanceof Error ? err.message : String(err))
+          );
+        } finally {
+          isSavingToCloudRef.current = false;
+        }
+      };
+
+      // Serialize all Firestore writes through a single chain so diffs never race
+      const chained = writeQueueRef.current.then(runSave, runSave);
+      writeQueueRef.current = chained;
+      await chained;
+    },
+    []
+  );
 
   const scheduleCloudSave = useCallback(
     (ws: UserWorkspace) => {
@@ -161,58 +189,142 @@ export default function App() {
     [persistWorkspaceToCloudNow]
   );
 
+  const handleRetryCloudSync = useCallback(async () => {
+    const current = latestWorkspaceRef.current;
+    if (!current || !isCloudSession) return;
+    setRetryingSync(true);
+    try {
+      clearPendingCloudSave();
+      await persistWorkspaceToCloudNow(current, true);
+    } finally {
+      setRetryingSync(false);
+    }
+  }, [clearPendingCloudSave, isCloudSession, persistWorkspaceToCloudNow]);
+
   const hydrateCloudUser = useCallback(
     async (fbUser: FirebaseUser, preferredDisplayName?: string) => {
-      const mappedAccount = mapFirebaseUserToAccount(fbUser);
-      const fallbackName =
-        preferredDisplayName ||
-        fbUser.displayName ||
-        fbUser.email?.split('@')[0] ||
-        'Explorer';
-
-      let resolvedWorkspace: UserWorkspace | null = null;
-      let existedInCloud = false;
-
-      try {
-        const cloudWs = await fetchUserWorkspaceFromCloud(fbUser.uid);
-        if (cloudWs) {
-          resolvedWorkspace = cloudWs;
-          existedInCloud = true;
-          lastSyncedHashRef.current = serializeWorkspaceHash(cloudWs);
-          lastSyncedWorkspaceRef.current = cloudWs;
-          setCloudNotice(null);
-        }
-      } catch (err) {
-        setCloudNotice(formatFirestoreUserNotice(err instanceof Error ? err.message : String(err)));
+      if (preferredDisplayName) {
+        pendingDisplayNameRef.current = preferredDisplayName;
       }
 
-      if (!resolvedWorkspace) {
-        const cached = loadWorkspace(fbUser.uid);
-        if (cached) {
-          resolvedWorkspace = cached;
-        } else {
-          resolvedWorkspace = createBlankWorkspace(fbUser.uid, fallbackName);
-          if (fbUser.photoURL) {
+      // Deduplicate concurrent hydration calls from onAuthStateChanged + AuthModal
+      if (inFlightHydrationRef.current?.uid === fbUser.uid) {
+        await inFlightHydrationRef.current.promise;
+        return;
+      }
+
+      // If this exact UID is already hydrated in memory, just update displayName if newly set
+      if (hydratedUidRef.current === fbUser.uid && latestWorkspaceRef.current?.userId === fbUser.uid) {
+        const desiredName = preferredDisplayName || pendingDisplayNameRef.current;
+        if (
+          desiredName &&
+          latestWorkspaceRef.current.profile.displayName !== desiredName
+        ) {
+          const updated: UserWorkspace = {
+            ...latestWorkspaceRef.current,
+            profile: {
+              ...latestWorkspaceRef.current.profile,
+              displayName: desiredName,
+            },
+          };
+          saveWorkspace(updated);
+          setWorkspace(updated);
+          await persistWorkspaceToCloudNow(updated);
+        }
+        setAuthModalMode(null);
+        return;
+      }
+
+      const task = (async () => {
+        const mappedAccount = mapFirebaseUserToAccount(fbUser);
+        const fallbackName =
+          preferredDisplayName ||
+          pendingDisplayNameRef.current ||
+          fbUser.displayName ||
+          fbUser.email?.split('@')[0] ||
+          'Explorer';
+        pendingDisplayNameRef.current = undefined;
+
+        let resolvedWorkspace: UserWorkspace | null = null;
+        let confirmedNotFoundInCloud = false;
+        let fetchErrored = false;
+
+        try {
+          const result = await fetchUserWorkspaceFromCloud(fbUser.uid);
+          if (result.status === 'found') {
+            resolvedWorkspace = {
+              ...result.workspace,
+              email: result.workspace.email || fbUser.email || undefined,
+              createdAt:
+                result.workspace.createdAt ||
+                fbUser.metadata.creationTime ||
+                new Date().toISOString(),
+            };
+            lastSyncedHashRef.current = serializeWorkspaceHash(resolvedWorkspace);
+            lastSyncedWorkspaceRef.current = resolvedWorkspace;
+            setCloudNotice(null);
+          } else {
+            confirmedNotFoundInCloud = true;
+          }
+        } catch (err) {
+          fetchErrored = true;
+          setCloudNotice(
+            formatFirestoreUserNotice(err instanceof Error ? err.message : String(err))
+          );
+        }
+
+        if (!resolvedWorkspace) {
+          const cached = loadWorkspace(fbUser.uid);
+          if (cached) {
+            resolvedWorkspace = {
+              ...cached,
+              email: cached.email || fbUser.email || undefined,
+              createdAt:
+                cached.createdAt || fbUser.metadata.creationTime || new Date().toISOString(),
+              profile: {
+                ...cached.profile,
+                displayName:
+                  cached.profile.displayName && cached.profile.displayName !== 'Explorer'
+                    ? cached.profile.displayName
+                    : fallbackName,
+              },
+            };
+          } else {
+            resolvedWorkspace = createBlankWorkspace(fbUser.uid, fallbackName);
             resolvedWorkspace = {
               ...resolvedWorkspace,
+              email: fbUser.email || undefined,
+              createdAt: fbUser.metadata.creationTime || new Date().toISOString(),
               profile: {
                 ...resolvedWorkspace.profile,
-                photoUrl: fbUser.photoURL,
+                photoUrl: fbUser.photoURL || resolvedWorkspace.profile.photoUrl,
               },
             };
           }
         }
-      }
 
-      saveWorkspace(resolvedWorkspace);
-      setSessionUserId(null);
-      setAccount(mappedAccount);
-      setWorkspace(resolvedWorkspace);
-      setIsCloudSession(true);
-      setAuthModalMode(null);
+        saveWorkspace(resolvedWorkspace);
+        hydratedUidRef.current = fbUser.uid;
+        setSessionUserId(null);
+        setAccount(mappedAccount);
+        setWorkspace(resolvedWorkspace);
+        setIsCloudSession(true);
+        setAuthModalMode(null);
 
-      if (!existedInCloud) {
-        void persistWorkspaceToCloudNow(resolvedWorkspace);
+        // Only auto-create the initial Firestore user document when Firestore confirmed it
+        // does not exist yet (never overwrite existing cloud data after a read failure/timeout).
+        if (confirmedNotFoundInCloud && !fetchErrored) {
+          await persistWorkspaceToCloudNow(resolvedWorkspace, true);
+        }
+      })();
+
+      inFlightHydrationRef.current = {uid: fbUser.uid, promise: task};
+      try {
+        await task;
+      } finally {
+        if (inFlightHydrationRef.current?.uid === fbUser.uid) {
+          inFlightHydrationRef.current = null;
+        }
       }
     },
     [persistWorkspaceToCloudNow]
@@ -232,6 +344,7 @@ export default function App() {
       }
 
       clearPendingCloudSave();
+      hydratedUidRef.current = null;
       lastSyncedHashRef.current = '';
       lastSyncedWorkspaceRef.current = null;
       setIsCloudSession(false);
@@ -263,14 +376,43 @@ export default function App() {
     };
   }, [clearPendingCloudSave, hydrateCloudUser]);
 
+  // Flush any pending cloud save immediately if user hides or closes the browser tab
+  useEffect(() => {
+    if (!isCloudSession) return;
+    const flushNow = () => {
+      if (pendingWorkspaceRef.current) {
+        const toFlush = pendingWorkspaceRef.current;
+        clearPendingCloudSave();
+        void persistWorkspaceToCloudNow(toFlush);
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushNow();
+      }
+    };
+    window.addEventListener('pagehide', flushNow);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', flushNow);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [clearPendingCloudSave, isCloudSession, persistWorkspaceToCloudNow]);
+
   // Real-time Firestore listeners gated on authReady & active cloud UID
   const cloudUid = isCloudSession ? account?.id : undefined;
   useEffect(() => {
     if (!authReady || !cloudUid) return;
 
+    const shouldIgnoreIncoming = () =>
+      isSavingToCloudRef.current ||
+      pendingSaveTimerRef.current !== null ||
+      pendingWorkspaceRef.current !== null;
+
     const unsubscribe = subscribeUserWorkspace(
       cloudUid,
       (patchWorkspace) => {
+        if (shouldIgnoreIncoming()) return;
         setWorkspace((prev) => {
           if (!prev) return prev;
           const merged = patchWorkspace(prev);
@@ -285,7 +427,8 @@ export default function App() {
       },
       (errMessage) => {
         setCloudNotice(formatFirestoreUserNotice(errMessage));
-      }
+      },
+      shouldIgnoreIncoming
     );
 
     return unsubscribe;
@@ -350,10 +493,13 @@ export default function App() {
   };
 
   const handleSignOut = async () => {
-    if (isCloudSession && pendingWorkspaceRef.current) {
-      const toFlush = pendingWorkspaceRef.current;
+    if (isCloudSession) {
+      const toFlush = pendingWorkspaceRef.current || latestWorkspaceRef.current;
       clearPendingCloudSave();
-      await persistWorkspaceToCloudNow(toFlush);
+      if (toFlush) {
+        await persistWorkspaceToCloudNow(toFlush);
+      }
+      await writeQueueRef.current.catch(() => undefined);
     } else {
       clearPendingCloudSave();
     }
@@ -366,6 +512,7 @@ export default function App() {
       }
     }
 
+    hydratedUidRef.current = null;
     setSessionUserId(null);
     setIsCloudSession(false);
     setCloudNotice(null);
@@ -427,6 +574,9 @@ export default function App() {
           <AuthModal
             initialMode={authModalMode}
             onClose={() => setAuthModalMode(null)}
+            onPrepareDisplayName={(displayName) => {
+              pendingDisplayNameRef.current = displayName;
+            }}
             onFirebaseAuthenticated={handleFirebaseAuthenticated}
             onLaunchDemo={handleLaunchDemo}
           />
@@ -440,6 +590,35 @@ export default function App() {
   if (!workspace.profile.onboardingCompleted) {
     return (
       <>
+        {cloudNotice && (
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[min(92vw,680px)] p-3.5 rounded-xl bg-[#FCFBF8] border border-[#B87B3E]/45 text-xs text-[#1F241E] shadow-lg flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 leading-relaxed">
+              <AlertCircle className="w-4 h-4 text-[#B87B3E] shrink-0 mt-0.5" />
+              <span>{cloudNotice}</span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {isCloudSession && (
+                <button
+                  type="button"
+                  onClick={() => void handleRetryCloudSync()}
+                  disabled={retryingSync}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#213026] text-[#F2EDE4] text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3 h-3 ${retryingSync ? 'animate-spin' : ''}`} />
+                  Retry Sync
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setCloudNotice(null)}
+                className="p-1 rounded-md hover:bg-black/5 cursor-pointer"
+                aria-label="Dismiss notice"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
         <OnboardingWizard
           workspace={workspace}
           onComplete={(updated) => {
@@ -447,7 +626,8 @@ export default function App() {
             setWorkspace(updated);
             setActiveNav('home');
             if (isCloudSession) {
-              void persistWorkspaceToCloudNow(updated);
+              clearPendingCloudSave();
+              void persistWorkspaceToCloudNow(updated, true);
             }
           }}
         />
@@ -646,19 +826,32 @@ export default function App() {
         {/* Active Module Viewport */}
         <main className="flex-1 px-4 sm:px-8 lg:px-10 py-8 max-w-[1320px] w-full mx-auto">
           {cloudNotice && (
-            <div className="mb-6 p-3.5 rounded-xl bg-[#D59E5E]/15 border border-[#B87B3E]/35 text-xs text-[#1F241E] dark:text-[#F2EDE4] flex items-start justify-between gap-3">
+            <div className="mb-6 p-3.5 rounded-xl bg-[#D59E5E]/15 border border-[#B87B3E]/35 text-xs text-[#1F241E] dark:text-[#F2EDE4] flex flex-wrap sm:flex-nowrap items-start justify-between gap-3">
               <div className="flex items-start gap-2.5 leading-relaxed">
                 <AlertCircle className="w-4 h-4 text-[#B87B3E] dark:text-[#D59E5E] shrink-0 mt-0.5" />
                 <span>{cloudNotice}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => setCloudNotice(null)}
-                className="p-1 rounded-md hover:bg-current/10 shrink-0 cursor-pointer"
-                aria-label="Dismiss notice"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {isCloudSession && (
+                  <button
+                    type="button"
+                    onClick={() => void handleRetryCloudSync()}
+                    disabled={retryingSync}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#213026] text-[#F2EDE4] dark:bg-[#D59E5E] dark:text-[#18231C] text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${retryingSync ? 'animate-spin' : ''}`} />
+                    {retryingSync ? 'Syncing...' : 'Retry Sync'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCloudNotice(null)}
+                  className="p-1 rounded-md hover:bg-current/10 shrink-0 cursor-pointer"
+                  aria-label="Dismiss notice"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           )}
 

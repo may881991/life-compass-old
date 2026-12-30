@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Compass, Plus, Trash2, Upload} from 'lucide-react';
 import {
   GOAL_CATEGORIES,
@@ -24,6 +24,15 @@ export const VisionModule: React.FC<VisionModuleProps> = ({
   const [newValue, setNewValue] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
 
+  // Keep local drafts aligned when workspace hydrates or switches accounts
+  useEffect(() => {
+    setVisionDraft(workspace.vision.visionStatement);
+  }, [workspace.userId, workspace.vision.visionStatement]);
+
+  useEffect(() => {
+    setMissionDraft(workspace.vision.missionStatement);
+  }, [workspace.userId, workspace.vision.missionStatement]);
+
   // New Vision Board Item form
   const [showAddBoard, setShowAddBoard] = useState(false);
   const [vbTitle, setVbTitle] = useState('');
@@ -32,17 +41,31 @@ export const VisionModule: React.FC<VisionModuleProps> = ({
   const [vbImageUrl, setVbImageUrl] = useState('');
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
-  const saveStatements = () => {
+  const saveStatements = (showToast = true) => {
+    const nextVision = visionDraft.trim();
+    const nextMission = missionDraft.trim();
+    if (
+      nextVision === workspace.vision.visionStatement &&
+      nextMission === workspace.vision.missionStatement
+    ) {
+      if (showToast) {
+        setSavedNotice(true);
+        setTimeout(() => setSavedNotice(false), 2500);
+      }
+      return;
+    }
     onUpdateWorkspace((prev) => ({
       ...prev,
       vision: {
         ...prev.vision,
-        visionStatement: visionDraft.trim(),
-        missionStatement: missionDraft.trim(),
+        visionStatement: nextVision,
+        missionStatement: nextMission,
       },
     }));
-    setSavedNotice(true);
-    setTimeout(() => setSavedNotice(false), 2500);
+    if (showToast) {
+      setSavedNotice(true);
+      setTimeout(() => setSavedNotice(false), 2500);
+    }
   };
 
   const addCoreValue = (e: React.FormEvent) => {
@@ -71,12 +94,28 @@ export const VisionModule: React.FC<VisionModuleProps> = ({
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file || file.size > 1.8 * 1024 * 1024) return;
+    if (!file || file.size > 4 * 1024 * 1024) return;
     const reader = new FileReader();
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setVbImageUrl(reader.result);
-      }
+      if (typeof reader.result !== 'string') return;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 720;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.72);
+        if (compressed.length <= 135_000) {
+          setVbImageUrl(compressed);
+        } else {
+          setVbImageUrl(canvas.toDataURL('image/jpeg', 0.5));
+        }
+      };
+      img.src = reader.result;
     };
     reader.readAsDataURL(file);
   };
@@ -172,6 +211,7 @@ export const VisionModule: React.FC<VisionModuleProps> = ({
               rows={3}
               value={visionDraft}
               onChange={(e) => setVisionDraft(e.target.value)}
+              onBlur={() => saveStatements(false)}
               placeholder="Paint a clear picture of the life, work, and rhythm you are designing over the next 3–5 years..."
               className="w-full px-4 py-3 font-sans text-lg sm:text-xl font-medium leading-relaxed rounded-xl bg-[#F5F1E9] dark:bg-[#151412] border border-[#1F241E]/12 dark:border-[#F2EDE4]/12 focus:outline-none focus:border-[#B87B3E]"
             />
@@ -185,6 +225,7 @@ export const VisionModule: React.FC<VisionModuleProps> = ({
               rows={3}
               value={missionDraft}
               onChange={(e) => setMissionDraft(e.target.value)}
+              onBlur={() => saveStatements(false)}
               placeholder="How will you show up every week to honor that vision?"
               className="w-full px-4 py-3 text-sm leading-relaxed rounded-xl bg-[#F5F1E9] dark:bg-[#151412] border border-[#1F241E]/12 dark:border-[#F2EDE4]/12 focus:outline-none focus:border-[#B87B3E]"
             />
@@ -196,7 +237,7 @@ export const VisionModule: React.FC<VisionModuleProps> = ({
             </span>
             <button
               type="button"
-              onClick={saveStatements}
+              onClick={() => saveStatements(true)}
               className="px-5 py-2 text-xs font-semibold rounded-lg bg-[#213026] text-[#F2EDE4] dark:bg-[#D59E5E] dark:text-[#18231C] cursor-pointer"
             >
               Save Statements
