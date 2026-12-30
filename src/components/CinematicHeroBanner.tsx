@@ -190,10 +190,10 @@ export const CinematicHeroBanner: React.FC<CinematicHeroBannerProps> = ({
               type="button"
               onClick={onJumpToExhibition}
               className="group inline-flex flex-col items-center gap-2 text-[#F5F1E9]/75 hover:text-[#E6B87A] transition-colors cursor-pointer"
-              aria-label="Scroll to interactive product exhibition"
+              aria-label="Scroll to planning system overview"
             >
               <span className="font-mono text-[10px] uppercase tracking-[0.2em]">
-                Scroll to Exhibition
+                Explore the System
               </span>
               <motion.span
                 animate={prefersReducedMotion ? undefined : {y: [0, 5, 0]}}
@@ -209,29 +209,24 @@ export const CinematicHeroBanner: React.FC<CinematicHeroBannerProps> = ({
           <div className="md:col-span-4 flex md:justify-end">
             <button
               type="button"
-              onClick={onJumpToExhibition}
+              onClick={() => onOpenAuth('signup')}
               className="group w-full max-w-sm text-left rounded-2xl bg-[#18231C]/52 hover:bg-[#18231C]/68 backdrop-blur-xl border border-[#F5F1E9]/18 hover:border-[#D59E5E]/45 p-3.5 transition-all duration-200 flex items-center gap-3.5 cursor-pointer"
             >
-              <div className="w-14 h-14 rounded-xl bg-[#F5F1E9]/10 border border-[#F5F1E9]/14 flex items-center justify-center shrink-0 overflow-hidden p-1.5">
-                <img
-                  src="/src/assets/images/exhibit_linen_planner.png"
-                  alt="Daily Action Linen Planner"
-                  className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300"
-                />
+              <div className="w-12 h-12 rounded-xl bg-[#D59E5E]/16 border border-[#D59E5E]/35 flex items-center justify-center shrink-0">
+                <Compass className="w-6 h-6 text-[#E6B87A] group-hover:rotate-45 transition-transform duration-300" />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#E6B87A]">
-                    Featured Edition · 01
+                    Open Access · Free Now
                   </span>
                   <ArrowUpRight className="w-3.5 h-3.5 text-[#F5F1E9]/60 group-hover:text-[#E6B87A] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all shrink-0" />
                 </div>
                 <p className="mt-0.5 text-sm font-semibold text-[#F5F1E9] truncate">
-                  The Daily Action Companion
+                  Every Module Unlocked Free
                 </p>
-                <p className="text-[11px] text-[#F5F1E9]/65 truncate flex items-center gap-1.5 mt-0.5">
-                  <Compass className="w-3 h-3 text-[#95AD95] shrink-0" />
-                  <span>6 tactile tools · Inspect exhibition</span>
+                <p className="text-[11px] text-[#F5F1E9]/65 truncate mt-0.5">
+                  2027 mind map, projects, astrology &amp; AI coach
                 </p>
               </div>
             </button>

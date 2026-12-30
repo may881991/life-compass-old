@@ -115,6 +115,7 @@ export default function App() {
   const [cloudNotice, setCloudNotice] = useState<string | null>(null);
 
   const lastSyncedHashRef = useRef<string>('');
+  const lastSyncedWorkspaceRef = useRef<UserWorkspace | null>(null);
   const pendingSaveTimerRef = useRef<number | null>(null);
   const pendingWorkspaceRef = useRef<UserWorkspace | null>(null);
 
@@ -133,8 +134,9 @@ export default function App() {
     const hash = serializeWorkspaceHash(ws);
     if (hash === lastSyncedHashRef.current) return;
     try {
-      await saveUserWorkspaceToCloud(ws);
+      await saveUserWorkspaceToCloud(ws, lastSyncedWorkspaceRef.current);
       lastSyncedHashRef.current = hash;
+      lastSyncedWorkspaceRef.current = ws;
       setCloudNotice(null);
     } catch (err) {
       setCloudNotice(formatFirestoreUserNotice(err instanceof Error ? err.message : String(err)));
@@ -177,6 +179,7 @@ export default function App() {
           resolvedWorkspace = cloudWs;
           existedInCloud = true;
           lastSyncedHashRef.current = serializeWorkspaceHash(cloudWs);
+          lastSyncedWorkspaceRef.current = cloudWs;
           setCloudNotice(null);
         }
       } catch (err) {
@@ -230,6 +233,7 @@ export default function App() {
 
       clearPendingCloudSave();
       lastSyncedHashRef.current = '';
+      lastSyncedWorkspaceRef.current = null;
       setIsCloudSession(false);
       setCloudNotice(null);
 
@@ -259,19 +263,24 @@ export default function App() {
     };
   }, [clearPendingCloudSave, hydrateCloudUser]);
 
-  // Real-time Firestore listener gated on authReady & active cloud UID
+  // Real-time Firestore listeners gated on authReady & active cloud UID
   const cloudUid = isCloudSession ? account?.id : undefined;
   useEffect(() => {
     if (!authReady || !cloudUid) return;
 
     const unsubscribe = subscribeUserWorkspace(
       cloudUid,
-      (remoteWs) => {
-        const incomingHash = serializeWorkspaceHash(remoteWs);
-        if (incomingHash === lastSyncedHashRef.current) return;
-        lastSyncedHashRef.current = incomingHash;
-        saveWorkspace(remoteWs);
-        setWorkspace(remoteWs);
+      (patchWorkspace) => {
+        setWorkspace((prev) => {
+          if (!prev) return prev;
+          const merged = patchWorkspace(prev);
+          const incomingHash = serializeWorkspaceHash(merged);
+          if (incomingHash === lastSyncedHashRef.current) return prev;
+          lastSyncedHashRef.current = incomingHash;
+          lastSyncedWorkspaceRef.current = merged;
+          saveWorkspace(merged);
+          return merged;
+        });
         setCloudNotice(null);
       },
       (errMessage) => {

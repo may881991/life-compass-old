@@ -3,8 +3,15 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // -------------------------------------------------------------------------
+    // Core Identity & Validation Helpers
+    // -------------------------------------------------------------------------
     function isSignedIn() {
       return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
     }
 
     function isValidId(id) {
@@ -14,45 +21,259 @@ service cloud.firestore {
         && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    function isValidUserWorkspace(data, userId) {
-      return data.keys().hasAll(['userId', 'workspace'])
-        && data.keys().hasOnly(['userId', 'workspace', 'updatedAt'])
+    function isValidUserRoot(data, userId) {
+      return data.keys().hasAll(['userId', 'profile', 'birthProfile', 'vision'])
+        && data.keys().hasOnly([
+          'userId',
+          'profile',
+          'birthProfile',
+          'vision',
+          'mindMap',
+          'worldMapPositions',
+          'cachedAstrologyInsight',
+          'schemaVersion',
+          'updatedAt'
+        ])
         && data.userId is string
         && data.userId == userId
         && data.userId == request.auth.uid
-        && data.workspace is map
-        && data.workspace.userId is string
-        && data.workspace.userId == userId
-        && data.workspace.profile is map
-        && data.workspace.goals is list
-        && data.workspace.goals.size() <= 200
-        && data.workspace.projects is list
-        && data.workspace.projects.size() <= 200
-        && data.workspace.tasks is list
-        && data.workspace.tasks.size() <= 1000
-        && data.workspace.habits is list
-        && data.workspace.habits.size() <= 100
-        && data.workspace.journalEntries is list
-        && data.workspace.journalEntries.size() <= 500
+        && data.profile is map
+        && data.birthProfile is map
+        && data.vision is map
+        && (!('mindMap' in data) || data.mindMap is map)
+        && (!('worldMapPositions' in data) || data.worldMapPositions is map)
+        && (!('cachedAstrologyInsight' in data) || data.cachedAstrologyInsight is map)
+        && (!('schemaVersion' in data) || data.schemaVersion is number)
         && (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
-    // Strictly isolated private workspace per authenticated user
+    function isValidGoal(data, userId, goalId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'title', 'category', 'horizon', 'priority', 'status', 'progress'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'title', 'description', 'category', 'horizon', 'targetDate',
+          'priority', 'status', 'progress', 'successCriteria', 'createdAt', 'updatedAt'
+        ])
+        && data.id == goalId
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && (!('description' in data) || (data.description is string && data.description.size() <= 2000))
+        && data.category in [
+          'Career', 'Business', 'Finance', 'Health & Wellbeing',
+          'Relationships', 'Education', 'Personal Development', 'Spiritual Growth'
+        ]
+        && data.horizon in ['Yearly', 'Quarterly', 'Monthly', 'Weekly']
+        && data.priority in ['High', 'Medium', 'Low']
+        && data.status in ['Not Started', 'In Progress', 'On Track', 'At Risk', 'Completed']
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && (!('targetDate' in data) || (data.targetDate is string && data.targetDate.size() <= 32))
+        && (!('successCriteria' in data) || (data.successCriteria is list && data.successCriteria.size() <= 50))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidProject(data, userId, projectId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'status', 'milestones'])
+        && data.keys().hasOnly([
+          'id', 'userId', 'goalId', 'title', 'description', 'status',
+          'targetDate', 'milestones', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.id == projectId
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && (!('goalId' in data) || (data.goalId is string && data.goalId.size() <= 128))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 2000))
+        && data.status in ['Active', 'Paused', 'Completed']
+        && (!('targetDate' in data) || (data.targetDate is string && data.targetDate.size() <= 32))
+        && data.milestones is list && data.milestones.size() <= 100
+        && (!('notes' in data) || (data.notes is string && data.notes.size() <= 5000))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidTask(data, userId, taskId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'title', 'priority', 'effortMinutes',
+          'completed', 'isTopPriority', 'isOneStep'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'title', 'description', 'goalId', 'projectId', 'dueDate',
+          'priority', 'effortMinutes', 'completed', 'isTopPriority', 'isOneStep',
+          'dependsOnTaskId', 'sourceNodeId', 'completedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.id == taskId
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+        && (!('description' in data) || (data.description is string && data.description.size() <= 2000))
+        && (!('goalId' in data) || (data.goalId is string && data.goalId.size() <= 128))
+        && (!('projectId' in data) || (data.projectId is string && data.projectId.size() <= 128))
+        && (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 32))
+        && data.priority in ['High', 'Medium', 'Low']
+        && data.effortMinutes is number && data.effortMinutes >= 0 && data.effortMinutes <= 1440
+        && data.completed is bool
+        && data.isTopPriority is bool
+        && data.isOneStep is bool
+        && (!('dependsOnTaskId' in data) || (data.dependsOnTaskId is string && data.dependsOnTaskId.size() <= 128))
+        && (!('sourceNodeId' in data) || (data.sourceNodeId is string && data.sourceNodeId.size() <= 128))
+        && (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 64))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidHabit(data, userId, habitId) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'category', 'targetDaysPerWeek'])
+        && data.keys().hasOnly([
+          'id', 'userId', 'name', 'category', 'targetDaysPerWeek',
+          'reminderTime', 'createdAt', 'updatedAt'
+        ])
+        && data.id == habitId
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.category in ['Mindfulness', 'Movement', 'Learning', 'Reflection', 'Sleep & Rest', 'Focus']
+        && data.targetDaysPerWeek is number && data.targetDaysPerWeek >= 1 && data.targetDaysPerWeek <= 7
+        && (!('reminderTime' in data) || (data.reminderTime is string && data.reminderTime.size() <= 16))
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidHabitLog(data, userId) {
+      return data.keys().hasAll(['userId', 'habitId', 'date', 'completed'])
+        && data.keys().hasOnly(['userId', 'habitId', 'date', 'completed', 'updatedAt'])
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.habitId is string && data.habitId.size() >= 1 && data.habitId.size() <= 128
+        && data.date is string && data.date.size() == 10
+        && data.completed is bool
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidJournalEntry(data, userId, entryId) {
+      return data.keys().hasAll(['id', 'userId', 'date', 'type', 'title', 'content', 'mood', 'energy'])
+        && data.keys().hasOnly([
+          'id', 'userId', 'date', 'type', 'title', 'content',
+          'gratitude', 'mood', 'energy', 'createdAt', 'updatedAt'
+        ])
+        && data.id == entryId
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.date is string && data.date.size() <= 32
+        && data.type in ['Daily', 'Gratitude', 'Weekly Review', 'Monthly Reflection']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.content is string && data.content.size() <= 20000
+        && (!('gratitude' in data) || (data.gratitude is list && data.gratitude.size() <= 20))
+        && data.mood in ['Grounded', 'Inspired', 'Calm', 'Stretched', 'Reflective']
+        && data.energy is number && data.energy >= 1 && data.energy <= 5
+        && (!('createdAt' in data) || (data.createdAt is string && data.createdAt.size() <= 64))
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    function isValidAIConversation(data, userId, conversationId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'messages'])
+        && data.keys().hasOnly(['id', 'userId', 'title', 'messages', 'updatedAt'])
+        && data.id == conversationId
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.messages is list && data.messages.size() <= 100
+        && (!('updatedAt' in data) || (data.updatedAt is string && data.updatedAt.size() <= 64));
+    }
+
+    // -------------------------------------------------------------------------
+    // User Root & Normalized Subcollections (Owner-Only Isolation)
+    // -------------------------------------------------------------------------
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
       allow list: if false;
       allow create: if isValidId(userId)
         && isOwner(userId)
-        && isValidUserWorkspace(request.resource.data, userId);
+        && isValidUserRoot(request.resource.data, userId);
       allow update: if isValidId(userId)
         && isOwner(userId)
-        && isValidUserWorkspace(request.resource.data, userId)
+        && isValidUserRoot(request.resource.data, userId)
         && request.resource.data.userId == resource.data.userId;
       allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /goals/{goalId} {
+        allow get: if isValidId(userId) && isValidId(goalId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(goalId) && isOwner(userId)
+          && isValidGoal(request.resource.data, userId, goalId);
+        allow update: if isValidId(userId) && isValidId(goalId) && isOwner(userId)
+          && isValidGoal(request.resource.data, userId, goalId)
+          && request.resource.data.userId == resource.data.userId;
+        allow delete: if isValidId(userId) && isValidId(goalId) && isOwner(userId);
+      }
+
+      match /projects/{projectId} {
+        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(projectId) && isOwner(userId)
+          && isValidProject(request.resource.data, userId, projectId);
+        allow update: if isValidId(userId) && isValidId(projectId) && isOwner(userId)
+          && isValidProject(request.resource.data, userId, projectId)
+          && request.resource.data.userId == resource.data.userId;
+        allow delete: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(taskId) && isOwner(userId)
+          && isValidTask(request.resource.data, userId, taskId);
+        allow update: if isValidId(userId) && isValidId(taskId) && isOwner(userId)
+          && isValidTask(request.resource.data, userId, taskId)
+          && request.resource.data.userId == resource.data.userId;
+        allow delete: if isValidId(userId) && isValidId(taskId) && isOwner(userId);
+      }
+
+      match /habits/{habitId} {
+        allow get: if isValidId(userId) && isValidId(habitId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(habitId) && isOwner(userId)
+          && isValidHabit(request.resource.data, userId, habitId);
+        allow update: if isValidId(userId) && isValidId(habitId) && isOwner(userId)
+          && isValidHabit(request.resource.data, userId, habitId)
+          && request.resource.data.userId == resource.data.userId;
+        allow delete: if isValidId(userId) && isValidId(habitId) && isOwner(userId);
+      }
+
+      match /habitLogs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(logId) && isOwner(userId)
+          && isValidHabitLog(request.resource.data, userId);
+        allow update: if isValidId(userId) && isValidId(logId) && isOwner(userId)
+          && isValidHabitLog(request.resource.data, userId)
+          && request.resource.data.userId == resource.data.userId;
+        allow delete: if isValidId(userId) && isValidId(logId) && isOwner(userId);
+      }
+
+      match /journalEntries/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(entryId) && isOwner(userId)
+          && isValidJournalEntry(request.resource.data, userId, entryId);
+        allow update: if isValidId(userId) && isValidId(entryId) && isOwner(userId)
+          && isValidJournalEntry(request.resource.data, userId, entryId)
+          && request.resource.data.userId == resource.data.userId;
+        allow delete: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+      }
+
+      match /aiConversations/{conversationId} {
+        allow get: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+        allow list: if isValidId(userId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(conversationId) && isOwner(userId)
+          && isValidAIConversation(request.resource.data, userId, conversationId);
+        allow update: if isValidId(userId) && isValidId(conversationId) && isOwner(userId)
+          && isValidAIConversation(request.resource.data, userId, conversationId)
+          && request.resource.data.userId == resource.data.userId;
+        allow delete: if isValidId(userId) && isValidId(conversationId) && isOwner(userId);
+      }
     }
 
     // Deny all other paths by default

@@ -47,12 +47,46 @@ interface WorldMindMapCanvasProps {
 }
 
 type MapFilterMode = 'all' | 'projects' | 'goals';
+type CanvasSurface = 'white' | 'paper' | 'slate';
 type SelectedTarget =
   | {kind: 'center'}
   | {kind: 'goal'; id: string}
   | {kind: 'project'; id: string}
   | {kind: 'task'; id: string}
   | null;
+
+const CANVAS_THEMES: Record<
+  CanvasSurface,
+  {
+    label: string;
+    bg: string;
+    swatch: string;
+    dotColor: string;
+    isDarkCanvas: boolean;
+  }
+> = {
+  white: {
+    label: 'White',
+    bg: '#FFFFFF',
+    swatch: '#FFFFFF',
+    dotColor: '#CBD5E1',
+    isDarkCanvas: false,
+  },
+  paper: {
+    label: 'Paper',
+    bg: '#F4EFE6',
+    swatch: '#F4EFE6',
+    dotColor: '#C7BDA9',
+    isDarkCanvas: false,
+  },
+  slate: {
+    label: 'Dark',
+    bg: '#18201C',
+    swatch: '#18201C',
+    dotColor: 'rgba(242, 237, 228, 0.22)',
+    isDarkCanvas: true,
+  },
+};
 
 interface CenterNodeData extends Record<string, unknown> {
   displayName: string;
@@ -86,12 +120,28 @@ interface ActionNodeData extends Record<string, unknown> {
   onToggleTask: (taskId: string) => void;
 }
 
-const hiddenHandleStyle: React.CSSProperties = {
-  opacity: 0,
-  width: 6,
-  height: 6,
-  border: 'none',
-  background: 'transparent',
+const connectorHandleStyle: React.CSSProperties = {
+  width: 8,
+  height: 8,
+  borderRadius: '9999px',
+  border: '1.5px solid #FFFFFF',
+  background: '#B4691E',
+};
+
+const projectHandleStyle: React.CSSProperties = {
+  width: 8,
+  height: 8,
+  borderRadius: '9999px',
+  border: '1.5px solid #FFFFFF',
+  background: '#1D4D35',
+};
+
+const actionHandleStyle: React.CSSProperties = {
+  width: 7,
+  height: 7,
+  borderRadius: '9999px',
+  border: '1.5px solid #FFFFFF',
+  background: '#475569',
 };
 
 const CenterWorldNode: React.FC<NodeProps> = ({data}) => {
@@ -104,10 +154,10 @@ const CenterWorldNode: React.FC<NodeProps> = ({data}) => {
           : 'border-[#D59E5E]/45 shadow-md hover:border-[#D59E5E]/80'
       }`}
     >
-      <Handle type="source" position={Position.Top} id="top" style={hiddenHandleStyle} />
-      <Handle type="source" position={Position.Right} id="right" style={hiddenHandleStyle} />
-      <Handle type="source" position={Position.Bottom} id="bottom" style={hiddenHandleStyle} />
-      <Handle type="source" position={Position.Left} id="left" style={hiddenHandleStyle} />
+      <Handle type="source" position={Position.Top} id="top" style={connectorHandleStyle} />
+      <Handle type="source" position={Position.Right} id="right" style={connectorHandleStyle} />
+      <Handle type="source" position={Position.Bottom} id="bottom" style={connectorHandleStyle} />
+      <Handle type="source" position={Position.Left} id="left" style={connectorHandleStyle} />
 
       <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-[#E6B87A] tabular-nums">
         <span>2027 World Hub</span>
@@ -141,20 +191,20 @@ const GoalWorldNode: React.FC<NodeProps> = ({data}) => {
   const targetYear = goal.targetDate ? goal.targetDate.slice(0, 4) : '2027';
   return (
     <div
-      className={`w-[244px] rounded-2xl bg-[#FCFBF8] dark:bg-[#1F1D19] text-[#1F241E] dark:text-[#F2EDE4] p-4 border transition-all ${
+      className={`w-[244px] rounded-2xl bg-[#FFFDF9] dark:bg-[#1F1D19] text-[#1F241E] dark:text-[#F2EDE4] p-4 border transition-all ${
         d.selected
-          ? 'border-[#B87B3E] dark:border-[#D59E5E] ring-2 ring-[#D59E5E]/40 shadow-md'
-          : 'border-[#1F241E]/16 dark:border-[#F2EDE4]/16 hover:border-[#B87B3E]/70 shadow-xs'
+          ? 'border-[#B4691E] dark:border-[#E6B87A] ring-2 ring-[#D59E5E]/45 shadow-md'
+          : 'border-[#B4691E]/38 dark:border-[#E6B87A]/35 hover:border-[#B4691E] shadow-sm'
       }`}
     >
-      <Handle type="target" position={Position.Top} id="t-top" style={hiddenHandleStyle} />
-      <Handle type="target" position={Position.Right} id="t-right" style={hiddenHandleStyle} />
-      <Handle type="target" position={Position.Bottom} id="t-bottom" style={hiddenHandleStyle} />
-      <Handle type="target" position={Position.Left} id="t-left" style={hiddenHandleStyle} />
-      <Handle type="source" position={Position.Top} id="s-top" style={hiddenHandleStyle} />
-      <Handle type="source" position={Position.Right} id="s-right" style={hiddenHandleStyle} />
-      <Handle type="source" position={Position.Bottom} id="s-bottom" style={hiddenHandleStyle} />
-      <Handle type="source" position={Position.Left} id="s-left" style={hiddenHandleStyle} />
+      <Handle type="target" position={Position.Top} id="t-top" style={connectorHandleStyle} />
+      <Handle type="target" position={Position.Right} id="t-right" style={connectorHandleStyle} />
+      <Handle type="target" position={Position.Bottom} id="t-bottom" style={connectorHandleStyle} />
+      <Handle type="target" position={Position.Left} id="t-left" style={connectorHandleStyle} />
+      <Handle type="source" position={Position.Top} id="s-top" style={projectHandleStyle} />
+      <Handle type="source" position={Position.Right} id="s-right" style={projectHandleStyle} />
+      <Handle type="source" position={Position.Bottom} id="s-bottom" style={projectHandleStyle} />
+      <Handle type="source" position={Position.Left} id="s-left" style={projectHandleStyle} />
 
       <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
         <span className="text-[#B87B3E] dark:text-[#D59E5E] truncate">
@@ -203,18 +253,18 @@ const ProjectWorldNode: React.FC<NodeProps> = ({data}) => {
             : 'bg-[#F5F1E9] dark:bg-[#24211C]'
       } text-[#1F241E] dark:text-[#F2EDE4] ${
         d.selected
-          ? 'border-[#213026] dark:border-[#D59E5E] ring-2 ring-[#213026]/25 dark:ring-[#D59E5E]/40 shadow-md'
-          : 'border-[#1F241E]/18 dark:border-[#F2EDE4]/16 hover:border-[#213026]/55 dark:hover:border-[#D59E5E]/65 shadow-xs'
+          ? 'border-[#1D4D35] dark:border-[#7AD39B] ring-2 ring-[#1D4D35]/25 dark:ring-[#7AD39B]/40 shadow-md'
+          : 'border-[#1F241E]/24 dark:border-[#F2EDE4]/24 hover:border-[#1D4D35] dark:hover:border-[#7AD39B] shadow-sm'
       }`}
     >
-      <Handle type="target" position={Position.Top} id="t-top" style={hiddenHandleStyle} />
-      <Handle type="target" position={Position.Right} id="t-right" style={hiddenHandleStyle} />
-      <Handle type="target" position={Position.Bottom} id="t-bottom" style={hiddenHandleStyle} />
-      <Handle type="target" position={Position.Left} id="t-left" style={hiddenHandleStyle} />
-      <Handle type="source" position={Position.Top} id="s-top" style={hiddenHandleStyle} />
-      <Handle type="source" position={Position.Right} id="s-right" style={hiddenHandleStyle} />
-      <Handle type="source" position={Position.Bottom} id="s-bottom" style={hiddenHandleStyle} />
-      <Handle type="source" position={Position.Left} id="s-left" style={hiddenHandleStyle} />
+      <Handle type="target" position={Position.Top} id="t-top" style={projectHandleStyle} />
+      <Handle type="target" position={Position.Right} id="t-right" style={projectHandleStyle} />
+      <Handle type="target" position={Position.Bottom} id="t-bottom" style={projectHandleStyle} />
+      <Handle type="target" position={Position.Left} id="t-left" style={projectHandleStyle} />
+      <Handle type="source" position={Position.Top} id="s-top" style={actionHandleStyle} />
+      <Handle type="source" position={Position.Right} id="s-right" style={actionHandleStyle} />
+      <Handle type="source" position={Position.Bottom} id="s-bottom" style={actionHandleStyle} />
+      <Handle type="source" position={Position.Left} id="s-left" style={actionHandleStyle} />
 
       <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[#1F241E]/60 dark:text-[#F2EDE4]/60">
         <span>
@@ -272,16 +322,16 @@ const ActionWorldNode: React.FC<NodeProps> = ({data}) => {
   const {task} = d;
   return (
     <div
-      className={`w-[216px] rounded-xl bg-[#FCFBF8] dark:bg-[#191714] text-[#1F241E] dark:text-[#F2EDE4] px-3.5 py-2.5 border transition-all ${
+      className={`w-[216px] rounded-xl bg-[#F8FAFC] dark:bg-[#191714] text-[#1F241E] dark:text-[#F2EDE4] px-3.5 py-2.5 border shadow-xs transition-all ${
         d.selected
-          ? 'border-[#B87B3E] dark:border-[#D59E5E] ring-2 ring-[#D59E5E]/35'
-          : 'border-[#1F241E]/14 dark:border-[#F2EDE4]/14'
+          ? 'border-[#B4691E] dark:border-[#E6B87A] ring-2 ring-[#D59E5E]/35'
+          : 'border-[#475569]/30 dark:border-[#F2EDE4]/20'
       }`}
     >
-      <Handle type="target" position={Position.Top} id="t-top" style={hiddenHandleStyle} />
-      <Handle type="target" position={Position.Right} id="t-right" style={hiddenHandleStyle} />
-      <Handle type="target" position={Position.Bottom} id="t-bottom" style={hiddenHandleStyle} />
-      <Handle type="target" position={Position.Left} id="t-left" style={hiddenHandleStyle} />
+      <Handle type="target" position={Position.Top} id="t-top" style={actionHandleStyle} />
+      <Handle type="target" position={Position.Right} id="t-right" style={actionHandleStyle} />
+      <Handle type="target" position={Position.Bottom} id="t-bottom" style={actionHandleStyle} />
+      <Handle type="target" position={Position.Left} id="t-left" style={actionHandleStyle} />
 
       <div className="flex items-start gap-2">
         <button
@@ -348,6 +398,7 @@ const WorldMindMapInner: React.FC<WorldMindMapCanvasProps> = ({
 }) => {
   const {fitView} = useReactFlow();
   const [filterMode, setFilterMode] = useState<MapFilterMode>('all');
+  const [canvasSurface, setCanvasSurface] = useState<CanvasSurface>('white');
   const [showActions, setShowActions] = useState(false);
   const [selected, setSelected] = useState<SelectedTarget>(null);
   const [createKind, setCreateKind] = useState<'goal' | 'project' | null>(null);
@@ -363,7 +414,8 @@ const WorldMindMapInner: React.FC<WorldMindMapCanvasProps> = ({
   const [newActionTitle, setNewActionTitle] = useState('');
 
   const todayISO = formatISODate(new Date());
-  const isDark = workspace.profile.theme === 'dark';
+  const activeCanvas = CANVAS_THEMES[canvasSurface];
+  const isDarkCanvas = activeCanvas.isDarkCanvas;
 
   const toggleTask = useCallback(
     (taskId: string) => {
@@ -466,6 +518,9 @@ const WorldMindMapInner: React.FC<WorldMindMapCanvasProps> = ({
       });
 
       const handles = chooseRadialHandles(centerPos, pos, true);
+      const isGoalFocused =
+        selected?.kind === 'center' || (selected?.kind === 'goal' && selected.id === goal.id);
+      const goalEdgeColor = isDarkCanvas ? '#F0B96B' : '#B4691E';
       edges.push({
         id: `edge_center_${goal.id}`,
         source: 'center_world',
@@ -473,15 +528,16 @@ const WorldMindMapInner: React.FC<WorldMindMapCanvasProps> = ({
         sourceHandle: handles.sourceHandle,
         targetHandle: handles.targetHandle,
         type: 'default',
+        zIndex: isGoalFocused ? 10 : 1,
         style: {
-          stroke: isDark ? 'rgba(213, 158, 94, 0.55)' : 'rgba(184, 123, 62, 0.55)',
-          strokeWidth: 1.75,
+          stroke: goalEdgeColor,
+          strokeWidth: isGoalFocused ? 3.5 : 2.75,
         },
         markerEnd: {
           type: MarkerType.ArrowClosed,
-          width: 12,
-          height: 12,
-          color: isDark ? '#D59E5E' : '#B87B3E',
+          width: 15,
+          height: 15,
+          color: goalEdgeColor,
         },
       });
     });
@@ -575,6 +631,22 @@ const WorldMindMapInner: React.FC<WorldMindMapCanvasProps> = ({
       const parentPos = positions.get(parentNodeId) || centerPos;
       const handles = chooseRadialHandles(parentPos, pos, parentNodeId === 'center_world');
 
+      const isProjectFocused =
+        (selected?.kind === 'project' && selected.id === project.id) ||
+        (selected?.kind === 'goal' && project.goalId === selected.id);
+      const projectEdgeColor =
+        project.status === 'Active'
+          ? isDarkCanvas
+            ? '#7AD39B'
+            : '#1D4D35'
+          : project.status === 'Completed'
+            ? isDarkCanvas
+              ? '#93C5FD'
+              : '#2563EB'
+            : isDarkCanvas
+              ? '#94A3B8'
+              : '#64748B';
+
       edges.push({
         id: `edge_${parentNodeId}_${project.id}`,
         source: parentNodeId,
@@ -583,17 +655,17 @@ const WorldMindMapInner: React.FC<WorldMindMapCanvasProps> = ({
         targetHandle: handles.targetHandle,
         type: 'default',
         animated: project.status === 'Active',
+        zIndex: isProjectFocused ? 10 : 1,
         style: {
-          stroke:
-            project.status === 'Active'
-              ? isDark
-                ? 'rgba(149, 173, 149, 0.65)'
-                : 'rgba(33, 48, 38, 0.48)'
-              : isDark
-                ? 'rgba(242, 237, 228, 0.22)'
-                : 'rgba(31, 36, 30, 0.22)',
-          strokeWidth: project.status === 'Active' ? 1.6 : 1.1,
-          strokeDasharray: project.status === 'Paused' ? '5 4' : undefined,
+          stroke: projectEdgeColor,
+          strokeWidth: isProjectFocused ? 3.25 : project.status === 'Active' ? 2.5 : 2,
+          strokeDasharray: project.status === 'Paused' ? '6 4' : undefined,
+        },
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          width: 13,
+          height: 13,
+          color: projectEdgeColor,
         },
       });
 
@@ -622,6 +694,7 @@ const WorldMindMapInner: React.FC<WorldMindMapCanvasProps> = ({
           });
 
           const tHandles = chooseRadialHandles(pos, tPos, false);
+          const actionEdgeColor = isDarkCanvas ? '#CBD5E1' : '#475569';
           edges.push({
             id: `edge_${nodeId}_${task.id}`,
             source: nodeId,
@@ -630,9 +703,15 @@ const WorldMindMapInner: React.FC<WorldMindMapCanvasProps> = ({
             targetHandle: tHandles.targetHandle,
             type: 'default',
             style: {
-              stroke: isDark ? 'rgba(242, 237, 228, 0.25)' : 'rgba(31, 36, 30, 0.22)',
-              strokeWidth: 1.2,
-              strokeDasharray: '4 4',
+              stroke: actionEdgeColor,
+              strokeWidth: 2,
+              strokeDasharray: '6 4',
+            },
+            markerEnd: {
+              type: MarkerType.ArrowClosed,
+              width: 12,
+              height: 12,
+              color: actionEdgeColor,
             },
           });
         });
@@ -642,7 +721,7 @@ const WorldMindMapInner: React.FC<WorldMindMapCanvasProps> = ({
     return {computedNodes: nodes, computedEdges: edges};
   }, [
     filterMode,
-    isDark,
+    isDarkCanvas,
     selected,
     showActions,
     toggleTask,
@@ -1065,7 +1144,10 @@ const WorldMindMapInner: React.FC<WorldMindMapCanvasProps> = ({
       {/* Split Spatial Canvas + Live Node Inspector */}
       <div className="grid grid-cols-1 xl:grid-cols-12">
         {/* Interactive Spatial Mind Map Canvas */}
-        <div className="xl:col-span-8 h-[540px] sm:h-[600px] relative bg-[#F5F1E9]/55 dark:bg-[#141311]">
+        <div
+          className="xl:col-span-8 h-[540px] sm:h-[600px] relative transition-colors duration-200"
+          style={{backgroundColor: activeCanvas.bg}}
+        >
           <ReactFlow
             nodes={rfNodes}
             edges={computedEdges}
@@ -1082,15 +1164,49 @@ const WorldMindMapInner: React.FC<WorldMindMapCanvasProps> = ({
           >
             <Background
               variant={BackgroundVariant.Dots}
-              gap={24}
-              size={1.2}
-              color={isDark ? 'rgba(242, 237, 228, 0.12)' : 'rgba(31, 36, 30, 0.12)'}
+              gap={22}
+              size={1.4}
+              color={activeCanvas.dotColor}
             />
             <Controls showInteractive={false} />
           </ReactFlow>
 
+          {/* Top-right Canvas Background Switcher */}
+          <div
+            className="absolute top-3 right-3 z-10 flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FFFFFF]/95 dark:bg-[#1C1A17]/95 border border-[#1F241E]/14 dark:border-[#F2EDE4]/16 shadow-xs backdrop-blur-xs"
+            role="group"
+            aria-label="Mind map canvas color"
+          >
+            <span className="text-[10px] font-mono text-[#1F241E]/60 dark:text-[#F2EDE4]/65 px-1">
+              Canvas
+            </span>
+            {(['white', 'paper', 'slate'] as const).map((surface) => {
+              const item = CANVAS_THEMES[surface];
+              const active = canvasSurface === surface;
+              return (
+                <button
+                  key={surface}
+                  type="button"
+                  onClick={() => setCanvasSurface(surface)}
+                  title={`${item.label} canvas`}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#213026] text-[#F2EDE4] dark:bg-[#D59E5E] dark:text-[#18231C]'
+                      : 'text-[#1F241E]/75 dark:text-[#F2EDE4]/75 hover:bg-[#1F241E]/8 dark:hover:bg-[#F2EDE4]/10'
+                  }`}
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full border border-[#1F241E]/25 shrink-0"
+                    style={{backgroundColor: item.swatch}}
+                  />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
           {/* Subtle spatial legend in bottom-right corner */}
-          <div className="pointer-events-none absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-[#FCFBF8]/90 dark:bg-[#1C1A17]/90 border border-[#1F241E]/10 dark:border-[#F2EDE4]/10 text-[11px] text-[#1F241E]/62 dark:text-[#F2EDE4]/62 font-mono hidden sm:flex items-center gap-3 backdrop-blur-xs">
+          <div className="pointer-events-none absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-[#FFFFFF]/95 dark:bg-[#1C1A17]/92 border border-[#1F241E]/12 dark:border-[#F2EDE4]/12 text-[11px] text-[#1F241E]/70 dark:text-[#F2EDE4]/70 font-mono hidden sm:flex items-center gap-3 shadow-xs backdrop-blur-xs">
             <span>Drag nodes to arrange</span>
             <span aria-hidden="true">·</span>
             <span>Click any node to edit</span>

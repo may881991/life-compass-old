@@ -2,6 +2,7 @@ import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   Background,
   Controls,
+  MarkerType,
   MiniMap,
   ReactFlow,
   addEdge,
@@ -40,6 +41,34 @@ interface GoalsProjectsModuleProps {
 }
 
 type ModuleTab = 'goals' | 'projects' | 'mindmap';
+type MindMapSurface = 'white' | 'paper' | 'slate';
+
+const MIND_MAP_SURFACES: Record<
+  MindMapSurface,
+  {label: string; bg: string; dotColor: string; edgeColor: string; maskColor: string}
+> = {
+  white: {
+    label: 'White',
+    bg: '#FFFFFF',
+    dotColor: '#CBD5E1',
+    edgeColor: '#1D4D35',
+    maskColor: 'rgba(15, 23, 42, 0.08)',
+  },
+  paper: {
+    label: 'Paper',
+    bg: '#F4EFE6',
+    dotColor: '#C7BDA9',
+    edgeColor: '#1D4D35',
+    maskColor: 'rgba(31, 36, 30, 0.1)',
+  },
+  slate: {
+    label: 'Dark',
+    bg: '#18201C',
+    dotColor: 'rgba(242, 237, 228, 0.22)',
+    edgeColor: '#F0B96B',
+    maskColor: 'rgba(242, 237, 228, 0.12)',
+  },
+};
 
 function mapRecordToFlowNode(rec: MindMapNodeRecord): Node {
   const palette: Record<MindMapNodeRecord['type'], {bg: string; border: string; color: string}> = {
@@ -111,6 +140,8 @@ export const GoalsProjectsModule: React.FC<GoalsProjectsModuleProps> = ({
   const [milestoneInputs, setMilestoneInputs] = useState<Record<string, string>>({});
 
   // Mind Map state
+  const [mapSurface, setMapSurface] = useState<MindMapSurface>('white');
+  const activeSurface = MIND_MAP_SURFACES[mapSurface];
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>(
     workspace.mindMap.nodes.map(mapRecordToFlowNode)
   );
@@ -119,7 +150,13 @@ export const GoalsProjectsModule: React.FC<GoalsProjectsModuleProps> = ({
       id: e.id,
       source: e.source,
       target: e.target,
-      style: {stroke: '#D59E5E', strokeWidth: 1.5},
+      style: {stroke: activeSurface.edgeColor, strokeWidth: 2.5},
+      markerEnd: {
+        type: MarkerType.ArrowClosed,
+        width: 14,
+        height: 14,
+        color: activeSurface.edgeColor,
+      },
     }))
   );
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -127,7 +164,7 @@ export const GoalsProjectsModule: React.FC<GoalsProjectsModuleProps> = ({
   const [newNodeType, setNewNodeType] = useState<MindMapNodeRecord['type']>('idea');
   const [convertedBanner, setConvertedBanner] = useState('');
 
-  // Sync external workspace mindmap node changes
+  // Sync external workspace mindmap node changes & canvas edge contrast
   useEffect(() => {
     setNodes(workspace.mindMap.nodes.map(mapRecordToFlowNode));
     setEdges(
@@ -135,10 +172,16 @@ export const GoalsProjectsModule: React.FC<GoalsProjectsModuleProps> = ({
         id: e.id,
         source: e.source,
         target: e.target,
-        style: {stroke: '#D59E5E', strokeWidth: 1.5},
+        style: {stroke: activeSurface.edgeColor, strokeWidth: 2.5},
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          width: 14,
+          height: 14,
+          color: activeSurface.edgeColor,
+        },
       }))
     );
-  }, [workspace.mindMap.nodes.length, workspace.mindMap.edges.length]);
+  }, [workspace.mindMap.nodes.length, workspace.mindMap.edges.length, activeSurface.edgeColor]);
 
   const selectedRecord = useMemo(
     () => workspace.mindMap.nodes.find((n) => n.id === selectedNodeId) || null,
@@ -422,7 +465,20 @@ export const GoalsProjectsModule: React.FC<GoalsProjectsModuleProps> = ({
       if (!connection.source || !connection.target) return;
       const newEdgeId = uid('edge');
       setEdges((eds) =>
-        addEdge({...connection, id: newEdgeId, style: {stroke: '#D59E5E', strokeWidth: 1.5}}, eds)
+        addEdge(
+          {
+            ...connection,
+            id: newEdgeId,
+            style: {stroke: activeSurface.edgeColor, strokeWidth: 2.5},
+            markerEnd: {
+              type: MarkerType.ArrowClosed,
+              width: 14,
+              height: 14,
+              color: activeSurface.edgeColor,
+            },
+          },
+          eds
+        )
       );
       onUpdateWorkspace((prev) => ({
         ...prev,
@@ -435,7 +491,7 @@ export const GoalsProjectsModule: React.FC<GoalsProjectsModuleProps> = ({
         },
       }));
     },
-    [onUpdateWorkspace, setEdges]
+    [activeSurface.edgeColor, onUpdateWorkspace, setEdges]
   );
 
   const handleNodeDragStop = useCallback(
@@ -1109,7 +1165,10 @@ export const GoalsProjectsModule: React.FC<GoalsProjectsModuleProps> = ({
           )}
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-9 h-[520px] rounded-2xl overflow-hidden border border-[#1F241E]/15 dark:border-[#F2EDE4]/15 bg-[#F5F1E9] dark:bg-[#151412]">
+            <div
+              className="lg:col-span-9 h-[520px] rounded-2xl overflow-hidden border border-[#1F241E]/18 dark:border-[#F2EDE4]/18 relative transition-colors duration-200"
+              style={{backgroundColor: activeSurface.bg}}
+            >
               <ReactFlow
                 nodes={nodes}
                 edges={edges}
@@ -1119,15 +1178,48 @@ export const GoalsProjectsModule: React.FC<GoalsProjectsModuleProps> = ({
                 onNodeDragStop={handleNodeDragStop}
                 onNodeClick={(_e, node) => setSelectedNodeId(node.id)}
                 fitView
+                proOptions={{hideAttribution: true}}
               >
-                <Background gap={22} size={1} color="rgba(214, 181, 109, 0.25)" />
+                <Background gap={22} size={1.4} color={activeSurface.dotColor} />
                 <Controls />
                 <MiniMap
-                  nodeColor="#D59E5E"
-                  maskColor="rgba(16, 20, 38, 0.15)"
+                  nodeColor="#B4691E"
+                  maskColor={activeSurface.maskColor}
                   style={{borderRadius: 8}}
                 />
               </ReactFlow>
+
+              {/* Canvas background color switcher */}
+              <div
+                className="absolute top-3 right-3 z-10 flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FFFFFF]/95 dark:bg-[#1C1A17]/95 border border-[#1F241E]/14 dark:border-[#F2EDE4]/16 shadow-xs"
+                role="group"
+                aria-label="Mind map canvas color"
+              >
+                <span className="text-[10px] font-mono text-[#1F241E]/60 dark:text-[#F2EDE4]/65 px-1">
+                  Canvas
+                </span>
+                {(['white', 'paper', 'slate'] as const).map((surface) => {
+                  const cfg = MIND_MAP_SURFACES[surface];
+                  return (
+                    <button
+                      key={surface}
+                      type="button"
+                      onClick={() => setMapSurface(surface)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium transition-colors cursor-pointer ${
+                        mapSurface === surface
+                          ? 'bg-[#213026] text-[#F2EDE4] dark:bg-[#D59E5E] dark:text-[#18231C]'
+                          : 'text-[#1F241E]/75 dark:text-[#F2EDE4]/75 hover:bg-[#1F241E]/8 dark:hover:bg-[#F2EDE4]/10'
+                      }`}
+                    >
+                      <span
+                        className="w-2.5 h-2.5 rounded-full border border-[#1F241E]/25 shrink-0"
+                        style={{backgroundColor: cfg.bg}}
+                      />
+                      <span>{cfg.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Selected Node Inspector */}

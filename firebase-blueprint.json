@@ -1,36 +1,450 @@
 {
   "entities": {
-    "UserWorkspaceDocument": {
-      "title": "UserWorkspaceDocument",
-      "description": "Private planning workspace document owned exclusively by a single authenticated Firebase user.",
+    "UserRoot": {
+      "title": "UserRoot",
+      "description": "Root document for a user containing profile settings, birth profile, vision, mind-map state, and cached astrology insight.",
       "type": "object",
       "properties": {
         "userId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
-          "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the workspace owner."
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "workspace": {
+        "profile": {
           "type": "object",
-          "description": "Structured Life Compass workspace containing profile, birthProfile, vision, goals, projects, tasks, mindMap, habits, habitLogs, journalEntries, and aiConversations."
+          "description": "User displayName, language, timezone, theme, dashboard widgets, privacy, and notification preferences."
+        },
+        "birthProfile": {
+          "type": "object",
+          "description": "Optional birth date, time, city, country, coordinates, and UTC offset for personal astrology."
+        },
+        "vision": {
+          "type": "object",
+          "description": "2027 vision statement, mission, core values, daily intention, and vision board items."
+        },
+        "mindMap": {
+          "type": "object",
+          "description": "Custom mind-map nodes and edges."
+        },
+        "worldMapPositions": {
+          "type": "object",
+          "description": "Saved spatial coordinates for nodes on the Real-World 2027 Mind Map dashboard."
+        },
+        "cachedAstrologyInsight": {
+          "type": "object",
+          "description": "Optional daily cached reflective insight."
+        },
+        "schemaVersion": {
+          "type": "number"
         },
         "updatedAt": {
           "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of the latest workspace sync."
+          "format": "date-time"
         }
       },
-      "required": ["userId", "workspace"]
+      "required": ["userId", "profile", "birthProfile", "vision"]
+    },
+    "Goal": {
+      "title": "Goal",
+      "description": "Long-term or 2027 life goal owned by the user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Career",
+            "Business",
+            "Finance",
+            "Health & Wellbeing",
+            "Relationships",
+            "Education",
+            "Personal Development",
+            "Spiritual Growth"
+          ]
+        },
+        "horizon": {
+          "type": "string",
+          "enum": ["Yearly", "Quarterly", "Monthly", "Weekly"]
+        },
+        "targetDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["High", "Medium", "Low"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Not Started", "In Progress", "On Track", "At Risk", "Completed"]
+        },
+        "progress": {
+          "type": "number"
+        },
+        "successCriteria": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "title", "category", "horizon", "priority", "status", "progress"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Active or running project optionally linked to a 2027 Goal.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "goalId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Paused", "Completed"]
+        },
+        "targetDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "milestones": {
+          "type": "array"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "title", "status", "milestones"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Concrete daily action or project task.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "goalId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["High", "Medium", "Low"]
+        },
+        "effortMinutes": {
+          "type": "number"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "isTopPriority": {
+          "type": "boolean"
+        },
+        "isOneStep": {
+          "type": "boolean"
+        },
+        "dependsOnTaskId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "sourceNodeId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "completedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "title", "priority", "effortMinutes", "completed", "isTopPriority", "isOneStep"]
+    },
+    "Habit": {
+      "title": "Habit",
+      "description": "Recurring daily ritual tracked by the user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Mindfulness", "Movement", "Learning", "Reflection", "Sleep & Rest", "Focus"]
+        },
+        "targetDaysPerWeek": {
+          "type": "number"
+        },
+        "reminderTime": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "name", "category", "targetDaysPerWeek"]
+    },
+    "HabitLog": {
+      "title": "HabitLog",
+      "description": "Daily completion record for a habit, keyed as {habitId}_{YYYY-MM-DD}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "habitId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "date": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "habitId", "date", "completed"]
+    },
+    "JournalEntry": {
+      "title": "JournalEntry",
+      "description": "Private personal reflection or review journal entry.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "date": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "type": {
+          "type": "string",
+          "enum": ["Daily", "Gratitude", "Weekly Review", "Monthly Reflection"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "gratitude": {
+          "type": "array"
+        },
+        "mood": {
+          "type": "string",
+          "enum": ["Grounded", "Inspired", "Calm", "Stretched", "Reflective"]
+        },
+        "energy": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "userId", "date", "type", "title", "content", "mood", "energy"]
+    },
+    "AIConversation": {
+      "title": "AIConversation",
+      "description": "Private AI Life Coach conversation history.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "messages": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": ["id", "userId", "title", "messages"]
     }
   },
   "firestore": {
     "/users/{userId}": {
-      "schema": {
-        "$ref": "#/entities/UserWorkspaceDocument"
-      },
-      "description": "Owner-isolated private Life Compass workspace document keyed by Firebase Auth UID."
+      "schema": {"$ref": "#/entities/UserRoot"},
+      "description": "User profile, birth profile, vision, and mind-map canvas coordinates."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": {"$ref": "#/entities/Goal"},
+      "description": "User's 2027 and multi-horizon goals."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": {"$ref": "#/entities/Project"},
+      "description": "User's running projects and milestones."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": {"$ref": "#/entities/Task"},
+      "description": "Daily priorities, One Important Step, and project action items."
+    },
+    "/users/{userId}/habits/{habitId}": {
+      "schema": {"$ref": "#/entities/Habit"},
+      "description": "Recurring daily rituals and habit definitions."
+    },
+    "/users/{userId}/habitLogs/{logId}": {
+      "schema": {"$ref": "#/entities/HabitLog"},
+      "description": "Daily habit check-in logs keyed by {habitId}_{YYYY-MM-DD}."
+    },
+    "/users/{userId}/journalEntries/{entryId}": {
+      "schema": {"$ref": "#/entities/JournalEntry"},
+      "description": "Private daily reflections, gratitude lists, and weekly/monthly reviews."
+    },
+    "/users/{userId}/aiConversations/{conversationId}": {
+      "schema": {"$ref": "#/entities/AIConversation"},
+      "description": "Private AI Life Coach chat threads."
     }
   }
 }

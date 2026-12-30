@@ -1,6 +1,6 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
 @import "@xyflow/react/dist/style.css";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
@@ -122,21 +122,38 @@
   font-family: var(--font-sans);
 }
 
+.react-flow__edge-path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.react-flow__edge.selected .react-flow__edge-path,
+.react-flow__edge:hover .react-flow__edge-path {
+  stroke-width: 3.5px !important;
+}
+
 .react-flow__controls {
-  box-shadow: none !important;
-  border: 1px solid rgba(31, 36, 30, 0.12) !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08) !important;
+  border: 1px solid rgba(31, 36, 30, 0.16) !important;
   border-radius: 10px !important;
   overflow: hidden;
+  background: #ffffff !important;
+}
+
+.react-flow__controls-button {
+  background: #ffffff !important;
+  color: #1F241E !important;
+  border-bottom-color: rgba(31, 36, 30, 0.12) !important;
 }
 
 .dark .react-flow__controls {
-  border-color: rgba(242, 237, 228, 0.14) !important;
+  border-color: rgba(242, 237, 228, 0.18) !important;
 }
 
 .dark .react-flow__controls-button {
   background: #213026 !important;
   color: #F2EDE4 !important;
-  border-bottom-color: rgba(242, 237, 228, 0.1) !important;
+  border-bottom-color: rgba(242, 237, 228, 0.12) !important;
 }
 
 .dark .react-flow__controls-button svg {

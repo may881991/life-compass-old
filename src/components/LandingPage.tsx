@@ -1,9 +1,8 @@
 import React, {useEffect, useState} from 'react';
-import {ArrowRight, Menu, X} from 'lucide-react';
+import {Menu, X} from 'lucide-react';
 import {VISION_SERENITY_IMAGE} from '../lib/storage';
 import {PWAInstallButton} from './PWAControls';
 import {CinematicHeroBanner} from './CinematicHeroBanner';
-import {EditorialExhibitionStage} from './EditorialExhibitionStage';
 
 interface LandingPageProps {
   onOpenAuth: (mode: 'signup' | 'login') => void;
@@ -45,16 +44,6 @@ const CAPABILITIES = [
   },
 ];
 
-const PLAN_COMPARISON = [
-  {feature: 'Personal Dashboard & Daily One Step', free: 'Included', premium: 'Customizable layout'},
-  {feature: 'Goals & Life Vision Horizon', free: 'Up to 5 active goals', premium: 'Unlimited goals & horizons'},
-  {feature: 'Projects & Interactive Mind Map', free: 'Up to 3 projects', premium: 'Unlimited projects & mind maps'},
-  {feature: 'Habit Tracker & Private Journal', free: 'Daily logging & streaks', premium: 'Weekly charts & full review archive'},
-  {feature: 'Personal Astrology', free: 'Moon calendar & sun/moon overview', premium: 'Full natal wheel, transits & retrogrades'},
-  {feature: 'AI Life Coach', free: 'Basic daily reflection prompts', premium: 'Full goal breakdown, chat & weekly reviews'},
-  {feature: 'Calendar & Offline PWA', free: 'Monthly calendar & installable PWA', premium: 'Full .ics calendar export & priority reminders'},
-];
-
 export const LandingPage: React.FC<LandingPageProps> = ({onOpenAuth, onLaunchDemo}) => {
   const [editorialImgFailed, setEditorialImgFailed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -69,8 +58,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({onOpenAuth, onLaunchDem
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  const handleJumpToExhibition = () => {
-    const el = document.getElementById('exhibition');
+  const handleJumpToSystem = () => {
+    const el = document.getElementById('system');
     if (el) {
       el.scrollIntoView({behavior: 'smooth'});
     }
@@ -100,17 +89,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({onOpenAuth, onLaunchDem
             }`}
             aria-label="Primary"
           >
-            <a href="#exhibition" className="hover:text-[#D59E5E] transition-colors whitespace-nowrap shrink-0">
-              Exhibition
-            </a>
             <a href="#system" className="hover:text-[#D59E5E] transition-colors whitespace-nowrap shrink-0">
               System
             </a>
             <a href="#philosophy" className="hover:text-[#D59E5E] transition-colors whitespace-nowrap shrink-0">
               Philosophy
-            </a>
-            <a href="#plans" className="hover:text-[#D59E5E] transition-colors whitespace-nowrap shrink-0">
-              Plans
             </a>
             <button
               type="button"
@@ -131,7 +114,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({onOpenAuth, onLaunchDem
                   : 'text-[#18231C] bg-[#D59E5E] hover:bg-[#e1ae70]'
               }`}
             >
-              Start Planning
+              Start Free
             </button>
             <button
               type="button"
@@ -146,17 +129,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({onOpenAuth, onLaunchDem
 
         {mobileMenuOpen && (
           <div className="md:hidden border-t border-[#1F241E]/10 bg-[#FCFBF8] text-[#1F241E] px-6 py-4 space-y-3 text-sm">
-            <a href="#exhibition" onClick={() => setMobileMenuOpen(false)} className="block py-1 text-[#1F241E]/80">
-              Exhibition
-            </a>
             <a href="#system" onClick={() => setMobileMenuOpen(false)} className="block py-1 text-[#1F241E]/80">
               System
             </a>
             <a href="#philosophy" onClick={() => setMobileMenuOpen(false)} className="block py-1 text-[#1F241E]/80">
               Philosophy
-            </a>
-            <a href="#plans" onClick={() => setMobileMenuOpen(false)} className="block py-1 text-[#1F241E]/80">
-              Plans
             </a>
             <div className="pt-2 flex items-center gap-3 border-t border-[#1F241E]/10">
               <button
@@ -189,11 +166,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({onOpenAuth, onLaunchDem
         <CinematicHeroBanner
           onOpenAuth={onOpenAuth}
           onLaunchDemo={onLaunchDemo}
-          onJumpToExhibition={handleJumpToExhibition}
+          onJumpToExhibition={handleJumpToSystem}
         />
-
-        {/* Museum-Grade Editorial Header Unified with Interactive 12-Column Product Exhibition Stage */}
-        <EditorialExhibitionStage onLaunchDemo={onLaunchDemo} />
 
         {/* Mechanism-to-Outcome Capabilities Section (Alabaster editorial breath) */}
         <section id="system" className="bg-[#FCFBF8] text-[#1F241E] py-20 lg:py-28 border-y border-[#1F241E]/10">
@@ -288,59 +262,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({onOpenAuth, onLaunchDem
                   </p>
                 </div>
               </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Transparent Plans Matrix */}
-        <section id="plans" className="bg-[#F5F1E9] text-[#1F241E] py-20 lg:py-28">
-          <div className="max-w-5xl mx-auto px-6 lg:px-10">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
-              <div>
-                <p className="text-xs font-semibold text-[#B87B3E]">Simple Access</p>
-                <h2 className="mt-2 font-sans text-3xl sm:text-4xl font-bold tracking-tight">
-                  Begin simply, expand as your horizon grows.
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => onOpenAuth('signup')}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-[#F5F1E9] bg-[#213026] rounded-lg hover:bg-[#2B3E31] transition-colors whitespace-nowrap shrink-0 self-start md:self-auto cursor-pointer"
-              >
-                Create Free Account
-                <ArrowRight className="w-3.5 h-3.5 text-[#D59E5E]" />
-              </button>
-            </div>
-
-            <div className="mt-10 overflow-x-auto bg-[#FCFBF8] border border-[#1F241E]/12 rounded-2xl">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-[#1F241E]/12 bg-[#EFE9DD]/70 text-xs">
-                    <th className="py-4 px-5 font-medium text-[#1F241E]/70">Capability</th>
-                    <th className="py-4 px-5 font-medium text-[#1F241E]">
-                      Free Plan
-                      <span className="block text-[11px] font-normal text-[#1F241E]/55 mt-0.5">
-                        For personal daily clarity
-                      </span>
-                    </th>
-                    <th className="py-4 px-5 font-medium text-[#213026]">
-                      Premium Plan
-                      <span className="block text-[11px] font-normal text-[#1F241E]/55 mt-0.5">
-                        For deep projects & AI coaching
-                      </span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#1F241E]/10 text-sm">
-                  {PLAN_COMPARISON.map((row) => (
-                    <tr key={row.feature} className="hover:bg-[#F5F1E9]/60 transition-colors">
-                      <td className="py-3.5 px-5 font-medium text-[#1F241E]">{row.feature}</td>
-                      <td className="py-3.5 px-5 text-[#1F241E]/68">{row.free}</td>
-                      <td className="py-3.5 px-5 text-[#213026] font-medium">{row.premium}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
             </div>
           </div>
         </section>

@@ -158,7 +158,7 @@ export function createBlankWorkspace(userId: string, displayName: string): UserW
       photoUrl: '',
       language: 'English',
       timezone: detectedTz,
-      plan: 'free',
+      plan: 'premium',
       interests: [],
       onboardingCompleted: false,
       theme: 'light',
