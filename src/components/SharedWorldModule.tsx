@@ -28,6 +28,7 @@ import {
 interface SharedWorldModuleProps {
   defaultVisitorName?: string;
   standalone?: boolean;
+  fullBleed?: boolean;
   onExitStandalone?: () => void;
   onOpenAuth?: (mode: 'signup' | 'login') => void;
 }
@@ -123,6 +124,7 @@ function computeInitialCamera(vw: number, vh: number): CameraState {
 export const SharedWorldModule: React.FC<SharedWorldModuleProps> = ({
   defaultVisitorName = '',
   standalone = false,
+  fullBleed = false,
   onExitStandalone,
   onOpenAuth,
 }) => {
@@ -689,9 +691,10 @@ export const SharedWorldModule: React.FC<SharedWorldModuleProps> = ({
     }
   };
 
-  const containerHeightClass = standalone
-    ? 'h-[100svh] w-screen rounded-none border-0'
-    : 'h-[calc(100svh-8.5rem)] min-h-[560px] max-h-[820px] rounded-2xl border border-slate-200/30 dark:border-white/10 shadow-2xl';
+  const containerHeightClass =
+    standalone || fullBleed
+      ? 'h-[100svh] w-full rounded-none border-0'
+      : 'h-[calc(100svh-8.5rem)] min-h-[560px] max-h-[820px] rounded-2xl border border-slate-200/30 dark:border-white/10 shadow-2xl';
 
   return (
     <div
@@ -1115,7 +1118,9 @@ export const SharedWorldModule: React.FC<SharedWorldModuleProps> = ({
       {/* Top Floating Quiet Header HUD */}
       <div
         data-world-hud="true"
-        className="pointer-events-none absolute top-0 inset-x-0 z-20 p-3.5 sm:p-5 flex items-start justify-between gap-3"
+        className={`pointer-events-none absolute inset-x-0 z-20 p-3.5 sm:p-5 flex items-start justify-between gap-3 ${
+          fullBleed ? 'top-16 sm:top-16' : 'top-0'
+        }`}
       >
         <div className="pointer-events-auto flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-[#070E20]/78 backdrop-blur-md border border-white/12 shadow-lg max-w-[82vw] sm:max-w-md">
           {standalone && onExitStandalone && (

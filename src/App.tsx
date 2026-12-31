@@ -1,29 +1,12 @@
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {AnimatePresence, motion} from 'framer-motion';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   deleteUser,
   onAuthStateChanged,
   signOut as firebaseSignOut,
   type User as FirebaseUser,
 } from 'firebase/auth';
-import {
-  AlertCircle,
-  BookOpen,
-  CalendarCheck,
-  Compass,
-  Globe,
-  Home,
-  LogOut,
-  Menu,
-  Moon,
-  RefreshCw,
-  Settings,
-  Sparkles,
-  Sun,
-  Target,
-  X,
-} from 'lucide-react';
-import type {NavSection, UserAccount, UserWorkspace} from './types/compass';
+import {AlertCircle, RefreshCw, X} from 'lucide-react';
+import type {UserAccount, UserWorkspace} from './types/compass';
 import {auth} from './lib/firebase';
 import {
   deleteUserWorkspaceFromCloud,
@@ -51,40 +34,15 @@ import {
   setMappedUserUuid,
   setSessionUserId,
 } from './lib/storage';
-import {computeCurrentSky, formatISODate} from './lib/astrology';
 import {LandingPage} from './components/LandingPage';
 import {AuthModal} from './components/AuthModal';
 import {OnboardingWizard} from './components/OnboardingWizard';
-import {DashboardModule} from './components/DashboardModule';
-import {AstrologyModule} from './components/AstrologyModule';
-import {VisionModule} from './components/VisionModule';
-import {GoalsProjectsModule} from './components/GoalsProjectsModule';
-import {DailyPlannerModule} from './components/DailyPlannerModule';
-import {JournalModule} from './components/JournalModule';
-import {AICoachModule} from './components/AICoachModule';
-import {SettingsModule} from './components/SettingsModule';
 import {SharedWorldModule} from './components/SharedWorldModule';
-import {OfflineIndicator, PWAInstallButton} from './components/PWAControls';
+import {LivingGardenWorkspace} from './components/LivingGardenWorkspace';
+import {OfflineIndicator} from './components/PWAControls';
 
 const DEMO_USER_ID = '00000000-0000-4000-8000-000000000001';
 const CLOUD_SAVE_DEBOUNCE_MS = 450;
-
-const NAV_ITEMS: Array<{
-  id: NavSection;
-  label: string;
-  group: 'plan' | 'reflect' | 'system';
-  icon: React.ComponentType<{className?: string}>;
-}> = [
-  {id: 'home', label: 'Home', group: 'plan', icon: Home},
-  {id: 'vision', label: 'My Vision', group: 'plan', icon: Compass},
-  {id: 'goals', label: 'Goals & Projects', group: 'plan', icon: Target},
-  {id: 'planner', label: 'Daily Planner', group: 'plan', icon: CalendarCheck},
-  {id: 'world', label: 'Shared World', group: 'reflect', icon: Globe},
-  {id: 'astrology', label: 'My Astrology', group: 'reflect', icon: Moon},
-  {id: 'journal', label: 'Journal', group: 'reflect', icon: BookOpen},
-  {id: 'coach', label: 'AI Life Coach', group: 'reflect', icon: Sparkles},
-  {id: 'settings', label: 'Settings', group: 'system', icon: Settings},
-];
 
 const CompassBrandMark: React.FC<{className?: string}> = ({className = 'w-5 h-5'}) => (
   <svg viewBox="0 0 28 28" fill="none" className={className} aria-hidden="true">
@@ -133,10 +91,8 @@ export default function App() {
   const [cloudListenersReady, setCloudListenersReady] = useState(false);
   const [account, setAccount] = useState<UserAccount | null>(null);
   const [workspace, setWorkspace] = useState<UserWorkspace | null>(null);
-  const [activeNav, setActiveNav] = useState<NavSection>('home');
   const [authModalMode, setAuthModalMode] = useState<'login' | 'signup' | null>(null);
   const [publicSharedWorldOpen, setPublicSharedWorldOpen] = useState(false);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [cloudNotice, setCloudNotice] = useState<string | null>(null);
   const [retryingSync, setRetryingSync] = useState(false);
 
@@ -153,9 +109,6 @@ export default function App() {
   const pendingDisplayNameRef = useRef<string | undefined>(undefined);
 
   latestWorkspaceRef.current = workspace;
-
-  const todayISO = formatISODate(new Date());
-  const headerSky = useMemo(() => computeCurrentSky(new Date()), [todayISO]);
 
   const clearPendingCloudSave = useCallback(() => {
     if (pendingSaveTimerRef.current !== null) {
@@ -546,7 +499,6 @@ export default function App() {
   const handleFirebaseAuthenticated = useCallback(
     async (fbUser: FirebaseUser, preferredDisplayName?: string) => {
       await hydrateCloudUser(fbUser, preferredDisplayName);
-      setActiveNav('home');
     },
     [hydrateCloudUser]
   );
@@ -579,7 +531,6 @@ export default function App() {
     setAccount(demoAcc);
     setWorkspace(demoWs);
     setAuthModalMode(null);
-    setActiveNav('home');
   };
 
   const handleSignOut = async () => {
@@ -610,7 +561,6 @@ export default function App() {
     setCloudNotice(null);
     setAccount(null);
     setWorkspace(null);
-    setMobileNavOpen(false);
     document.documentElement.classList.remove('dark');
   };
 
@@ -651,13 +601,16 @@ export default function App() {
   // Auth hydration gate
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#F6F8FB] dark:bg-[#0B0F17] text-[#0F172A] dark:text-[#F1F5F9] compass-canvas-wash flex flex-col items-center justify-center gap-3">
-        <div className="w-12 h-12 rounded-2xl bg-[#0F172A] text-[#FBBF24] flex items-center justify-center shadow-lg">
-          <CompassBrandMark className="w-6 h-6 animate-pulse" />
+      <div className="min-h-screen bg-[#1B2B21] text-[#F6F1E7] flex flex-col items-center justify-center gap-3.5">
+        <div className="w-12 h-12 rounded-2xl bg-[#274031] text-[#E8B86B] flex items-center justify-center shadow-lg ring-1 ring-[#E8B86B]/30">
+          <CompassBrandMark className="w-6 h-6" />
         </div>
-        <p className="font-sans text-sm font-bold tracking-tight text-[#0F172A]/80 dark:text-[#F1F5F9]/80">
-          Life Compass
-        </p>
+        <div className="text-center">
+          <p className="font-sans text-sm font-bold tracking-tight text-white">Life Compass</p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#D7E4D5]/75 mt-1">
+            Opening Your Garden
+          </p>
+        </div>
       </div>
     );
   }
@@ -755,7 +708,6 @@ export default function App() {
           onComplete={(updated) => {
             saveWorkspace(updated);
             setWorkspace(updated);
-            setActiveNav('home');
             if (isCloudSession) {
               clearPendingCloudSave();
               void persistWorkspaceToCloudNow(updated, true);
@@ -767,341 +719,21 @@ export default function App() {
     );
   }
 
-  const currentNavLabel = NAV_ITEMS.find((i) => i.id === activeNav)?.label || 'Home';
-  const planNav = NAV_ITEMS.filter((i) => i.group === 'plan');
-  const reflectNav = NAV_ITEMS.filter((i) => i.group === 'reflect');
-  const systemNav = NAV_ITEMS.filter((i) => i.group === 'system');
-
-  const sidebarActiveProjects = workspace.projects.filter((p) => p.status === 'Active').length;
-  const sidebarActiveGoals = workspace.goals.filter((g) => g.status !== 'Completed');
-  const sidebarGoalAvg =
-    sidebarActiveGoals.length > 0
-      ? Math.round(
-          sidebarActiveGoals.reduce((sum, g) => sum + g.progress, 0) / sidebarActiveGoals.length
-        )
-      : 0;
-
-  const renderNavButton = (item: (typeof NAV_ITEMS)[number]) => {
-    const Icon = item.icon;
-    const active = activeNav === item.id;
-    return (
-      <button
-        key={item.id}
-        type="button"
-        onClick={() => {
-          setActiveNav(item.id);
-          setMobileNavOpen(false);
-        }}
-        className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-[13.5px] font-medium transition-all duration-150 whitespace-nowrap cursor-pointer ${
-          active
-            ? 'bg-gradient-to-r from-[#2563EB]/25 via-[#2563EB]/14 to-transparent text-white border border-[#60A5FA]/25 shadow-xs'
-            : 'text-slate-300/80 hover:text-white hover:bg-white/[0.06] border border-transparent'
-        }`}
-      >
-        <span className="flex items-center gap-3 min-w-0">
-          <Icon
-            className={`w-4 h-4 shrink-0 transition-colors ${
-              active ? 'text-[#FBBF24]' : 'text-slate-400'
-            }`}
-          />
-          <span className="truncate">{item.label}</span>
-        </span>
-        {item.id === 'goals' && sidebarActiveProjects > 0 && (
-          <span className="font-mono text-[11px] tabular-nums text-slate-400">
-            {sidebarActiveProjects}
-          </span>
-        )}
-      </button>
-    );
-  };
-
-  const renderSidebarContent = () => (
-    <div
-      className="flex flex-col h-full bg-[#0C1222] text-slate-100"
-      style={{
-        backgroundImage:
-          'radial-gradient(ellipse 95% 40% at 0% 0%, rgba(37, 99, 235, 0.24), transparent 62%), radial-gradient(ellipse 80% 35% at 100% 100%, rgba(245, 158, 11, 0.14), transparent 62%)',
-      }}
-    >
-      <div className="h-16 px-5 flex items-center justify-between border-b border-white/10">
-        <button
-          type="button"
-          onClick={() => {
-            setActiveNav('home');
-            setMobileNavOpen(false);
-          }}
-          className="flex items-center gap-3 text-left whitespace-nowrap shrink-0 cursor-pointer group"
-        >
-          <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#2563EB] to-[#0EA5E9] flex items-center justify-center shadow-md shadow-blue-950/50 ring-1 ring-white/20">
-            <CompassBrandMark className="w-4.5 h-4.5 text-white transition-transform duration-300 group-hover:rotate-45" />
-          </span>
-          <span className="font-sans text-[16px] font-bold tracking-tight text-white">
-            Life Compass
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileNavOpen(false)}
-          className="lg:hidden p-1.5 rounded-lg text-slate-300 hover:bg-white/10"
-          aria-label="Close navigation menu"
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-
-      <nav className="flex-1 px-3 py-5 space-y-5 overflow-y-auto" aria-label="Workspace Navigation">
-        <div>
-          <p className="px-3.5 pb-1.5 text-[11px] font-semibold text-slate-400/80">
-            Goals &amp; Actions
-          </p>
-          <div className="space-y-1">{planNav.map(renderNavButton)}</div>
-        </div>
-
-        <div className="pt-3 border-t border-white/10">
-          <p className="px-3.5 pb-1.5 text-[11px] font-semibold text-slate-400/80">
-            Reflection &amp; Rhythm
-          </p>
-          <div className="space-y-1">{reflectNav.map(renderNavButton)}</div>
-        </div>
-
-        <div className="pt-3 border-t border-white/10">
-          <div className="space-y-1">{systemNav.map(renderNavButton)}</div>
-        </div>
-      </nav>
-
-      {/* Live 2027 Horizon Readiness Block */}
-      <div className="mx-3 mb-3 p-3.5 rounded-xl bg-white/[0.045] border border-white/10">
-        <div className="flex items-center justify-between text-[11px] font-mono tabular-nums">
-          <span className="text-slate-300 font-medium">2027 Horizon</span>
-          <span className="text-[#FBBF24] font-semibold">{sidebarGoalAvg}%</span>
-        </div>
-        <div className="mt-2 h-1.5 w-full rounded-full bg-white/10 overflow-hidden">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-[#3B82F6] via-[#06B6D4] to-[#F59E0B] transition-all duration-300"
-            style={{width: `${Math.max(sidebarGoalAvg, 4)}%`}}
-          />
-        </div>
-        <p className="mt-2 text-[11px] text-slate-400 font-mono tabular-nums">
-          {sidebarActiveProjects} running · {sidebarActiveGoals.length}{' '}
-          {sidebarActiveGoals.length === 1 ? 'goal' : 'goals'}
-        </p>
-      </div>
-
-      <div className="p-4 border-t border-white/10 space-y-3 bg-black/20">
-        <PWAInstallButton variant="sidebar" />
-        <div className="flex items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-2.5 min-w-0">
-            {workspace.profile.photoUrl ? (
-              <img
-                src={workspace.profile.photoUrl}
-                alt={workspace.profile.displayName}
-                referrerPolicy="no-referrer"
-                className="w-8 h-8 rounded-full object-cover ring-2 ring-[#3B82F6]/45 shrink-0"
-              />
-            ) : (
-              <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#1E3A8A] to-[#2563EB] ring-1 ring-white/20 text-white font-sans text-xs font-bold flex items-center justify-center shrink-0">
-                {workspace.profile.displayName.slice(0, 2).toUpperCase()}
-              </div>
-            )}
-            <div className="min-w-0">
-              <p className="text-xs font-semibold truncate text-white">
-                {workspace.profile.displayName}
-              </p>
-              <p className="text-[11px] text-slate-400 truncate">{account.email}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => void handleSignOut()}
-            title="Sign out"
-            className="p-1.5 rounded-lg text-slate-400 hover:text-amber-300 hover:bg-white/10 shrink-0 cursor-pointer transition-colors"
-            aria-label="Sign out"
-          >
-            <LogOut className="w-4 h-4" />
-          </button>
-        </div>
-        <p className="px-1 pt-2 border-t border-white/10 text-[10px] text-slate-400/80 leading-snug">
-          Powered by North Star IT Solution
-        </p>
-      </div>
-    </div>
-  );
-
   return (
-    <div className="min-h-screen flex bg-[#F6F8FB] text-[#0F172A] dark:bg-[#0B0F17] dark:text-[#F1F5F9] compass-canvas-wash">
-      {/* Desktop Sidebar (256px) */}
-      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen border-r border-slate-200/80 dark:border-white/10">
-        {renderSidebarContent()}
-      </aside>
-
-      {/* Mobile Slide-Over Sidebar */}
-      {mobileNavOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
-          <div className="w-68 max-w-[82vw] h-full shadow-2xl">{renderSidebarContent()}</div>
-          <div
-            className="flex-1 bg-slate-950/65 backdrop-blur-xs"
-            onClick={() => setMobileNavOpen(false)}
-          />
-        </div>
-      )}
-
-      {/* Main Content Shell */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Contextual Workspace Top Header */}
-        <header className="sticky top-0 z-20 h-14 px-4 sm:px-8 flex items-center justify-between gap-4 bg-white/80 dark:bg-[#0B0F17]/82 backdrop-blur-md border-b border-slate-200/80 dark:border-white/10">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen(true)}
-              className="lg:hidden p-1.5 rounded-lg text-slate-900 dark:text-slate-100 hover:bg-slate-900/5 dark:hover:bg-white/10"
-              aria-label="Open navigation menu"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <span className="text-sm font-bold tracking-tight text-slate-900 dark:text-white truncate">
-              {currentNavLabel}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-4 shrink-0">
-            <button
-              type="button"
-              onClick={() => setActiveNav('astrology')}
-              className="hidden md:inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 hover:text-[#2563EB] dark:hover:text-[#60A5FA] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              title="Open My Astrology"
-            >
-              <span>{headerSky.moonPhaseName}</span>
-              <span aria-hidden="true">·</span>
-              <span>
-                Moon in {headerSky.moonSign.name} {headerSky.moonSign.symbol}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                handleUpdateWorkspace((prev) => ({
-                  ...prev,
-                  profile: {
-                    ...prev.profile,
-                    theme: prev.profile.theme === 'dark' ? 'light' : 'dark',
-                  },
-                }))
-              }
-              className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-900/6 dark:hover:bg-white/10 transition-colors cursor-pointer"
-              aria-label="Toggle light and dark theme"
-              title="Toggle theme"
-            >
-              {workspace.profile.theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-400" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
-            </button>
-          </div>
-        </header>
-
-        {/* Active Module Viewport */}
-        <main className="flex-1 px-4 sm:px-8 lg:px-10 py-7 max-w-[1360px] w-full mx-auto">
-          {cloudNotice && (
-            <div className="mb-6 p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/35 border border-amber-500/35 text-xs text-slate-900 dark:text-slate-100 flex flex-wrap sm:flex-nowrap items-start justify-between gap-3">
-              <div className="flex items-start gap-2.5 leading-relaxed">
-                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                <span>{cloudNotice}</span>
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {isCloudSession && (
-                  <button
-                    type="button"
-                    onClick={() => void handleRetryCloudSync()}
-                    disabled={retryingSync}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-slate-900 text-white dark:bg-amber-400 dark:text-slate-950 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
-                  >
-                    <RefreshCw className={`w-3 h-3 ${retryingSync ? 'animate-spin' : ''}`} />
-                    {retryingSync ? 'Syncing...' : 'Retry Sync'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setCloudNotice(null)}
-                  className="p-1 rounded-md hover:bg-current/10 shrink-0 cursor-pointer"
-                  aria-label="Dismiss notice"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeNav}
-              initial={{opacity: 0, y: 6}}
-              animate={{opacity: 1, y: 0}}
-              exit={{opacity: 0, y: -4}}
-              transition={{duration: 0.16, ease: [0.16, 1, 0.3, 1]}}
-            >
-              {activeNav === 'home' && (
-                <DashboardModule
-                  workspace={workspace}
-                  onUpdateWorkspace={handleUpdateWorkspace}
-                  onNavigate={setActiveNav}
-                />
-              )}
-              {activeNav === 'world' && (
-                <SharedWorldModule defaultVisitorName={workspace.profile.displayName} />
-              )}
-              {activeNav === 'astrology' && (
-                <AstrologyModule
-                  workspace={workspace}
-                  onUpdateWorkspace={handleUpdateWorkspace}
-                />
-              )}
-              {activeNav === 'vision' && (
-                <VisionModule
-                  workspace={workspace}
-                  onUpdateWorkspace={handleUpdateWorkspace}
-                  onNavigate={setActiveNav}
-                />
-              )}
-              {activeNav === 'goals' && (
-                <GoalsProjectsModule
-                  workspace={workspace}
-                  onUpdateWorkspace={handleUpdateWorkspace}
-                />
-              )}
-              {activeNav === 'planner' && (
-                <DailyPlannerModule
-                  workspace={workspace}
-                  onUpdateWorkspace={handleUpdateWorkspace}
-                />
-              )}
-              {activeNav === 'journal' && (
-                <JournalModule
-                  workspace={workspace}
-                  onUpdateWorkspace={handleUpdateWorkspace}
-                />
-              )}
-              {activeNav === 'coach' && (
-                <AICoachModule
-                  workspace={workspace}
-                  onUpdateWorkspace={handleUpdateWorkspace}
-                />
-              )}
-              {activeNav === 'settings' && (
-                <SettingsModule
-                  account={account}
-                  workspace={workspace}
-                  onUpdateWorkspace={handleUpdateWorkspace}
-                  onSignOut={() => void handleSignOut()}
-                  onDeleteAccount={() => void handleDeleteAccount()}
-                />
-              )}
-            </motion.div>
-          </AnimatePresence>
-        </main>
-      </div>
-
+    <>
+      <LivingGardenWorkspace
+        account={account}
+        workspace={workspace}
+        isCloudSession={isCloudSession}
+        cloudNotice={cloudNotice}
+        retryingSync={retryingSync}
+        onRetryCloudSync={() => void handleRetryCloudSync()}
+        onDismissCloudNotice={() => setCloudNotice(null)}
+        onUpdateWorkspace={handleUpdateWorkspace}
+        onSignOut={() => void handleSignOut()}
+        onDeleteAccount={() => void handleDeleteAccount()}
+      />
       <OfflineIndicator />
-    </div>
+    </>
   );
 }

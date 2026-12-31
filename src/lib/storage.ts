@@ -79,6 +79,9 @@ export const DEFAULT_DASHBOARD_WIDGETS: DashboardWidgetConfig[] = [
 ];
 
 export const HERO_IMAGE_PATH = '/src/assets/images/hero_way_to_live_1798545732614.jpg';
+export const EARTH_SPACE_HERO_IMAGE = '/src/assets/images/hero_earth_space_horizon_1798645861684.jpg';
+export const VOYAGE_OBSERVATORY_IMAGE = '/src/assets/images/voyage_2027_observatory_1798645861684.jpg';
+export const STRATOSPHERE_AURORA_IMAGE = '/src/assets/images/stratosphere_aurora_limb_1798645862754.jpg';
 export const VISION_SERENITY_IMAGE = '/src/assets/images/vision_mindful_morning_1798545732902.jpg';
 export const VISION_MASTERY_IMAGE = '/src/assets/images/vision_craft_atelier_1798545732842.jpg';
 

@@ -251,7 +251,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({workspace, on
           {step === 2 && (
             <div>
               <p className="text-xs font-semibold tracking-widest text-[#B87B3E]">
-                02. Vision & Values
+                02. Vision &amp; Values
               </p>
               <h1 className="mt-2 font-sans text-3xl sm:text-4xl font-bold tracking-tight">
                 Anchor your north star.
@@ -328,7 +328,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({workspace, on
                     type="text"
                     value={goalTitle}
                     onChange={(e) => setGoalTitle(e.target.value)}
-                    placeholder="e.g., Launch my independent consulting practice"
+                    placeholder="e.g., Weight loss in 2027"
                     className="w-full px-4 py-2.5 text-sm rounded-xl bg-white border border-[#1F241E]/15 focus:outline-none focus:border-[#213026]"
                   />
                 </div>
@@ -455,7 +455,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({workspace, on
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-[#1F241E]/80 mb-1.5">
-                      Birth City (for Rising Sign & Local Sidereal Time)
+                      Birth City (for Rising Sign &amp; Local Sidereal Time)
                     </label>
                     <select
                       value={selectedCityName}
@@ -519,7 +519,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({workspace, on
                 onClick={() => finishOnboarding(!includeAstrology)}
                 className="inline-flex items-center gap-2 px-6 py-2.5 text-xs font-semibold rounded-lg bg-[#213026] text-[#F2EDE4] hover:bg-[#2B3E31] transition-colors cursor-pointer"
               >
-                Enter My Workspace
+                Enter My World
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
